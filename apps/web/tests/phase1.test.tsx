@@ -1,0 +1,89 @@
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { AppStateProvider } from '@/components/app-state';
+import { AppShell } from '@/components/layout/app-shell';
+import DashboardPage from '@/app/page';
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/',
+}));
+import {
+  formatDateTimeIst,
+  INSTAGRAM_CAPTION_MAX,
+  isTrackAllowedOnPlatform,
+  istInputToUtcIso,
+  YOUTUBE_TITLE_MAX,
+} from '@/lib/format';
+import { MOCK_ACCOUNTS, MOCK_MEDIA, MOCK_MUSIC } from '@/mock';
+
+describe('Phase 1 helpers & mock invariants', () => {
+  it('converts IST input to UTC ISO and formats back in IST', () => {
+    const utcIso = istInputToUtcIso('2026-12-22T19:30');
+    expect(utcIso).toBe('2026-12-22T14:00:00.000Z');
+    expect(formatDateTimeIst(utcIso)).toContain('19:30 IST');
+  });
+
+  it('enforces music license guard per platform', () => {
+    const ytOnly = MOCK_MUSIC.find((t) => t.licenseType === 'youtube_standard');
+    const metaOnly = MOCK_MUSIC.find(
+      (t) => t.licenseType === 'meta_sound_collection'
+    );
+    const ccBy = MOCK_MUSIC.find((t) => t.licenseType === 'youtube_cc_by');
+
+    expect(ytOnly).toBeDefined();
+    expect(metaOnly).toBeDefined();
+    expect(ccBy).toBeDefined();
+
+    expect(isTrackAllowedOnPlatform(ytOnly!, 'youtube')).toBe(true);
+    expect(isTrackAllowedOnPlatform(ytOnly!, 'instagram')).toBe(false);
+
+    expect(isTrackAllowedOnPlatform(metaOnly!, 'instagram')).toBe(true);
+    expect(isTrackAllowedOnPlatform(metaOnly!, 'youtube')).toBe(false);
+
+    expect(isTrackAllowedOnPlatform(ccBy!, 'youtube')).toBe(true);
+    expect(isTrackAllowedOnPlatform(ccBy!, 'instagram')).toBe(true);
+  });
+
+  it('keeps sample copy within YouTube and Instagram character limits', () => {
+    expect(MOCK_ACCOUNTS.length).toBeGreaterThanOrEqual(4);
+    for (const item of MOCK_MEDIA) {
+      expect(item.suggestedCopy.ytTitle.length).toBeLessThanOrEqual(
+        YOUTUBE_TITLE_MAX
+      );
+      expect(item.suggestedCopy.igCaption.length).toBeLessThanOrEqual(
+        INSTAGRAM_CAPTION_MAX
+      );
+    }
+  });
+});
+
+describe('Dashboard UI', () => {
+  it('renders required Phase 1 Dashboard actions, Accounts health, and Best times slot', () => {
+    render(
+      <AppStateProvider>
+        <AppShell>
+          <DashboardPage />
+        </AppShell>
+      </AppStateProvider>
+    );
+
+    expect(
+      screen.getByRole('button', { name: /Import from kit/i })
+    ).toBeInTheDocument();
+    const newPostLinks = screen.getAllByRole('link', { name: /New post/i });
+    expect(newPostLinks.length).toBeGreaterThanOrEqual(1);
+    for (const link of newPostLinks) {
+      expect(link).toHaveAttribute('href', '/new-post');
+    }
+    expect(screen.getByRole('heading', { name: 'Accounts' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Best times' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Suggested next slot: today 19:30/i)
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Import from kit/i }));
+    expect(screen.getByText(/from origin-paper-kit/i)).toBeInTheDocument();
+  });
+});

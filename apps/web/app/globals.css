@@ -1,0 +1,163 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-space-mono), ui-monospace, monospace;
+
+  --color-cream: #FFF6E5;
+  --color-ink: #111111;
+  --color-brutal-yellow: #FFD23F;
+  --color-brutal-pink: #FF90E8;
+  --color-brutal-red: #FF6B6B;
+  --color-brutal-blue: #7CC4FF;
+  --color-brutal-green: #8BE28B;
+  --color-brutal-orange: #FF8A3D;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #FFF6E5;
+    color: #111111;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  *:focus-visible {
+    outline: 3px solid #2563EB;
+    outline-offset: 2px;
+  }
+}
+
+.nb-card {
+  background-color: #FFFFFF;
+  border: 3px solid #111111;
+  border-radius: 10px;
+  box-shadow: 6px 6px 0 #111111;
+}
+
+.nb-card-sm {
+  background-color: #FFFFFF;
+  border: 3px solid #111111;
+  border-radius: 8px;
+  box-shadow: 4px 4px 0 #111111;
+}
+
+.nb-btn {
+  border: 3px solid #111111;
+  border-radius: 8px;
+  box-shadow: 4px 4px 0 #111111;
+  transition: transform 100ms ease, box-shadow 100ms ease, background-color 100ms ease;
+}
+
+.nb-btn:hover:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 #111111;
+}
+
+.nb-btn:active:not(:disabled) {
+  transform: translate(5px, 5px);
+  box-shadow: 0 0 0 #111111;
+}
+
+.nb-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.nb-chip {
+  border: 2px solid #111111;
+  border-radius: 6px;
+}
+
+.nb-input {
+  border: 3px solid #111111;
+  border-radius: 8px;
+  background-color: #FFFFFF;
+  color: #111111;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nb-btn,
+  .nb-btn:hover:not(:disabled),
+  .nb-btn:active:not(:disabled) {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* FullCalendar neo-brutalism theme overrides */
+.nb-calendar .fc {
+  font-family: var(--font-sans);
+  --fc-border-color: #111111;
+  --fc-today-bg-color: #FFF6E5;
+  --fc-page-bg-color: #FFFFFF;
+  --fc-neutral-bg-color: #FFF6E5;
+  --fc-event-border-color: #111111;
+}
+
+.nb-calendar .fc .fc-toolbar {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.nb-calendar .fc .fc-toolbar-title {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.nb-calendar .fc .fc-button {
+  min-height: 44px;
+  background-color: #FFFFFF;
+  color: #111111;
+  border: 3px solid #111111;
+  border-radius: 8px;
+  box-shadow: 4px 4px 0 #111111;
+  font-weight: 700;
+  text-transform: capitalize;
+  padding: 0.45rem 0.9rem;
+}
+
+.nb-calendar .fc .fc-button:hover {
+  background-color: #FFF6E5;
+  color: #111111;
+}
+
+.nb-calendar .fc .fc-button-primary:not(:disabled).fc-button-active,
+.nb-calendar .fc .fc-button-primary:not(:disabled):active {
+  background-color: #FFD23F;
+  color: #111111;
+  border-color: #111111;
+  box-shadow: 2px 2px 0 #111111;
+}
+
+.nb-calendar .fc .fc-col-header-cell {
+  background-color: #FFF6E5;
+  font-family: var(--font-display);
+  padding: 0.5rem 0;
+}
+
+.nb-calendar .fc .fc-daygrid-event,
+.nb-calendar .fc .fc-timegrid-event {
+  border: 2px solid #111111;
+  border-radius: 6px;
+  padding: 2px 4px;
+  font-weight: 700;
+  color: #111111;
+  box-shadow: 2px 2px 0 #111111;
+}
+
+.nb-calendar .fc .fc-event-main {
+  color: #111111;
+}

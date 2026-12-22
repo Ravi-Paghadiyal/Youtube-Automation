@@ -1,0 +1,135 @@
+export type Platform = 'youtube' | 'instagram';
+
+export type AccountHealth = 'ok' | 'expiring' | 'reconnect_needed';
+
+export type TargetStatus =
+  | 'draft'
+  | 'scheduled'
+  | 'uploading'
+  | 'processing'
+  | 'published'
+  | 'failed';
+
+export type AudioMode = 'original' | 'mix' | 'ig_library';
+
+export type LicenseType =
+  | 'own'
+  | 'paid_library'
+  | 'youtube_standard'
+  | 'youtube_cc_by'
+  | 'meta_sound_collection'
+  | 'ig_library';
+
+export interface SocialAccount {
+  id: string;
+  platform: Platform;
+  externalId: string;
+  name: string;
+  handle: string;
+  avatarInitials: string;
+  accentColor: string;
+  status: AccountHealth;
+  expiresAtUtc: string;
+  daysUntilExpiry: number;
+  dailyQuotaUsed: number;
+  dailyQuotaLimit: number;
+  quotaUnitLabel: string;
+  defaultSlotIst: string;
+}
+
+export interface MediaAsset {
+  id: string;
+  title: string;
+  source: 'kit' | 'upload';
+  kitReelName?: string;
+  durationSec: number;
+  width: number;
+  height: number;
+  sizeMb: number;
+  createdAtUtc: string;
+  posterBg: string;
+  posterAccent: string;
+  hookLine: string;
+  suggestedCopy: {
+    ytTitle: string;
+    ytDescription: string;
+    ytTags: string[];
+    igCaption: string;
+    igHashtags: string[];
+  };
+}
+
+export interface MusicTrack {
+  id: string;
+  title: string;
+  artist: string;
+  source: string;
+  licenseType: LicenseType;
+  allowedPlatforms: Platform[];
+  attributionText?: string;
+  durationSec: number;
+  bpm: number;
+  notes: string;
+}
+
+export interface PostTarget {
+  id: string;
+  postId: string;
+  accountId: string;
+  platform: Platform;
+  scheduledAtUtc: string;
+  status: TargetStatus;
+  platformVideoOrMediaId?: string;
+  permalink?: string;
+  error?: string;
+  attempts: number;
+  audioMode: AudioMode;
+  musicTrackId?: string;
+  ytTitle?: string;
+  ytDescription?: string;
+  ytPrivacy?: 'private' | 'unlisted' | 'public';
+  ytMadeForKids?: boolean;
+  ytSyntheticMedia?: boolean;
+  igCaption?: string;
+  igShareToFeed?: boolean;
+}
+
+export interface PostRecord {
+  id: string;
+  mediaId: string;
+  title: string;
+  caption: string;
+  hashtags: string[];
+  createdAtUtc: string;
+  targets: PostTarget[];
+}
+
+export interface DailyMetricPoint {
+  dateLabel: string;
+  youtubeViews: number;
+  instagramViews: number;
+  likes: number;
+  shares: number;
+}
+
+export interface HeatmapCell {
+  weekday: number; // 0 = Mon .. 6 = Sun
+  hourIst: number; // 0 .. 23
+  score: number; // 0 .. 100
+}
+
+export interface AppSettings {
+  timezone: string;
+  kitDir: string;
+  defaultYtPrivacy: 'private' | 'unlisted' | 'public';
+  youtubeSlotIst: string;
+  instagramSlotIst: string;
+  weekendSlotIst: string;
+  alertsTelegramEnabled: boolean;
+  alertsTelegramHandle: string;
+  alertsEmailEnabled: boolean;
+  alertsEmailAddress: string;
+  autopilotEnabled: boolean;
+  autopilotApproveFirst: boolean;
+  missedJobPolicy: 'run_late' | 'mark_failed';
+}
