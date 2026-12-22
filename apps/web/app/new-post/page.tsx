@@ -22,7 +22,9 @@ import { Input, Label, Select, Textarea } from '@/components/ui/input';
 import {
   INSTAGRAM_CAPTION_MAX,
   isTrackAllowedOnPlatform,
+  formatSlot12,
   istInputToUtcIso,
+  nextSlotIstInput,
   YOUTUBE_DAILY_UPLOADS_MAX,
   YOUTUBE_TITLE_MAX,
   YOUTUBE_UNITS_PER_UPLOAD,
@@ -56,7 +58,8 @@ function defaultMixConfig(
 function ComposerInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { accounts, media, music, createPost, showNotice } = useAppState();
+  const { accounts, media, music, settings, createPost, showNotice } = useAppState();
+  const slotIst = settings.instagramSlotIst || '19:30';
 
   const initialMediaId = searchParams.get('mediaId');
   const [selectedMediaId, setSelectedMediaId] = React.useState<string>(
@@ -84,6 +87,7 @@ function ComposerInner() {
     selectedMedia?.suggestedCopy.ytTags.join(', ') ?? ''
   );
   const [ytPrivacy, setYtPrivacy] = React.useState<'private' | 'unlisted' | 'public'>('private');
+  const [ytCategoryId, setYtCategoryId] = React.useState('1'); // Film & Animation
   const [ytMadeForKids, setYtMadeForKids] = React.useState(false);
   const [ytSynthetic, setYtSynthetic] = React.useState(true);
 
@@ -122,7 +126,7 @@ function ComposerInner() {
   const [scheduleMode, setScheduleMode] = React.useState<
     'now' | 'custom' | 'next_slot'
   >('now');
-  const [customIst, setCustomIst] = React.useState('2026-12-22T19:30');
+  const [customIst, setCustomIst] = React.useState(() => nextSlotIstInput(slotIst));
   const [submitting, setSubmitting] = React.useState(false);
 
   const ytTrack = music.find((t) => t.id === ytTrackId);
@@ -252,7 +256,7 @@ function ComposerInner() {
       scheduleMode === 'now'
         ? new Date().toISOString()
         : scheduleMode === 'next_slot'
-          ? istInputToUtcIso('2026-12-22T19:30')
+          ? istInputToUtcIso(nextSlotIstInput(slotIst))
           : istInputToUtcIso(customIst);
 
     const creditLine =
@@ -293,6 +297,7 @@ function ComposerInner() {
               ytPrivacy,
               ytMadeForKids,
               ytSyntheticMedia: ytSynthetic,
+              ytCategoryId,
             };
           }
 
@@ -490,7 +495,7 @@ function ComposerInner() {
                 {(
                   [
                     ['now', 'Post now'],
-                    ['next_slot', 'Next slot 19:30'],
+                    ['next_slot', `Next slot ${formatSlot12(slotIst)}`],
                     ['custom', 'Pick date & time'],
                   ] as const
                 ).map(([mode, label]) => (
@@ -592,6 +597,28 @@ function ComposerInner() {
                       <option value="private">Private (pre-audit safe)</option>
                       <option value="unlisted">Unlisted</option>
                       <option value="public">Public (requires YT audit)</option>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label htmlFor="yt-category" className="mb-1.5">
+                      Category
+                    </Label>
+                    <Select
+                      id="yt-category"
+                      value={ytCategoryId}
+                      onChange={(e) => setYtCategoryId(e.target.value)}
+                    >
+                      <option value="1">Film &amp; Animation</option>
+                      <option value="24">Entertainment</option>
+                      <option value="27">Education</option>
+                      <option value="22">People &amp; Blogs</option>
+                      <option value="25">News &amp; Politics</option>
+                      <option value="23">Comedy</option>
+                      <option value="10">Music</option>
+                      <option value="20">Gaming</option>
+                      <option value="17">Sports</option>
+                      <option value="26">Howto &amp; Style</option>
+                      <option value="28">Science &amp; Technology</option>
                     </Select>
                   </div>
                 </div>

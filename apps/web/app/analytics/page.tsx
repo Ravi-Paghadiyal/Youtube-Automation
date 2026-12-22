@@ -1,5 +1,7 @@
 'use client';
 
+import { formatSlot12 } from '@/lib/format';
+
 import * as React from 'react';
 import {
   Bar,
@@ -189,7 +191,7 @@ export default function AnalyticsPage() {
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 font-display text-sm font-bold">
                       <Clock className="h-4 w-4" aria-hidden="true" />
-                      {acc.defaultSlotIst} IST
+                      {formatSlot12(acc.defaultSlotIst)}
                     </span>
                     <Badge className="bg-white font-mono">
                       {acc.platform.toUpperCase()}

@@ -37,6 +37,7 @@ export interface YouTubeUploadParams {
   privacyStatus: 'private' | 'unlisted' | 'public';
   madeForKids: boolean;
   containsSyntheticMedia: boolean;
+  categoryId?: string;
   stream: Readable;
 }
 
@@ -223,7 +224,7 @@ async function defaultUploadYouTube(params: YouTubeUploadParams) {
         title: params.title.slice(0, 100),
         description: params.description,
         tags: params.tags,
-        categoryId: '22',
+        categoryId: params.categoryId || '1',
       },
       status: statusBody,
     },
@@ -318,6 +319,10 @@ async function publishYouTubeTarget(
       : 'private';
   const madeForKids = Boolean(opts.ytMadeForKids);
   const containsSyntheticMedia = Boolean(opts.ytSyntheticMedia);
+  const categoryId =
+    typeof opts.ytCategoryId === 'string' && /^\d{1,3}$/.test(opts.ytCategoryId)
+      ? opts.ytCategoryId
+      : '1';
 
   const accessToken = decryptToken(target.account.accessTokenEnc);
   const refreshToken = decryptToken(target.account.refreshTokenEnc);
@@ -335,6 +340,7 @@ async function publishYouTubeTarget(
       privacyStatus,
       madeForKids,
       containsSyntheticMedia,
+      categoryId,
       stream,
     });
 

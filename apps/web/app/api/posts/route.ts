@@ -28,6 +28,7 @@ const targetSchema = z.object({
   ytPrivacy: z.enum(['private', 'unlisted', 'public']).optional(),
   ytMadeForKids: z.boolean().optional(),
   ytSyntheticMedia: z.boolean().optional(),
+  ytCategoryId: z.string().regex(/^\d{1,3}$/).optional(),
   igCaption: z.string().max(2200).optional(),
   igShareToFeed: z.boolean().optional(),
 });
@@ -134,6 +135,7 @@ export async function POST(request: Request) {
             ytPrivacy: t.ytPrivacy,
             ytMadeForKids: t.ytMadeForKids,
             ytSyntheticMedia: t.ytSyntheticMedia,
+            ytCategoryId: t.ytCategoryId,
             igCaption: t.igCaption,
             igShareToFeed: t.igShareToFeed,
           },

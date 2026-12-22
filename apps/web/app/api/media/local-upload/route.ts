@@ -3,6 +3,7 @@ import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
 import { NextResponse } from 'next/server';
 import {
   assertSafeStorageKey,
+  deleteStoredObject,
   getStorageDriver,
   saveLocalFileFromStream,
 } from '@autopost/storage';
@@ -39,6 +40,16 @@ export async function PUT(request: Request) {
 
   const nodeStream = Readable.fromWeb(request.body as unknown as NodeWebReadableStream);
   const sizeBytes = await saveLocalFileFromStream(safeKey, nodeStream);
+
+  // Refuse a partial file (e.g. a body cut short in transit) instead of saving a broken video.
+  const expected = Number(request.headers.get('content-length') ?? NaN);
+  if (Number.isFinite(expected) && expected > 0 && sizeBytes !== expected) {
+    await deleteStoredObject(safeKey).catch(() => {});
+    return NextResponse.json(
+      { error: `Upload incomplete: received ${sizeBytes} of ${expected} bytes. Please try again.` },
+      { status: 400 }
+    );
+  }
 
   return NextResponse.json({ ok: true, storageKey: safeKey, sizeBytes });
 }

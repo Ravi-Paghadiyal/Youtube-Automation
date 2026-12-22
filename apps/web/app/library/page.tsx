@@ -289,10 +289,15 @@ export default function LibraryPage() {
                 <Button
                   variant="danger"
                   size="sm"
-                  onClick={() => void deleteMedia(item.id)}
+                  onClick={() => {
+                    if (window.confirm(`Delete "${item.title}"? The video file is removed for good.`)) {
+                      void deleteMedia(item.id);
+                    }
+                  }}
                   aria-label={`Delete ${item.title}`}
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  Delete
                 </Button>
               </div>
             </Card>

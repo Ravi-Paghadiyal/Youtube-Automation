@@ -9,6 +9,8 @@ import {
   isTrackAllowedOnPlatform,
   istInputToUtcIso,
   YOUTUBE_TITLE_MAX,
+  formatSlot12,
+  nextSlotIstInput,
 } from '@/lib/format';
 import {
   MOCK_ACCOUNTS,
@@ -32,7 +34,20 @@ describe('Phase 1 helpers & mock invariants', () => {
   it('converts IST input to UTC ISO and formats back in IST', () => {
     const utcIso = istInputToUtcIso('2026-12-22T19:30');
     expect(utcIso).toBe('2026-12-22T14:00:00.000Z');
-    expect(formatDateTimeIst(utcIso)).toContain('19:30 IST');
+    expect(formatDateTimeIst(utcIso)).toContain('7:30 PM');
+  });
+
+  it('shows slot times in 12-hour AM/PM', () => {
+    expect(formatSlot12('19:30')).toBe('7:30 PM');
+    expect(formatSlot12('00:15')).toBe('12:15 AM');
+    expect(formatSlot12('12:00')).toBe('12:00 PM');
+  });
+
+  it('picks the next upcoming IST slot (today, or tomorrow once passed)', () => {
+    // 18:00 IST on 22 Dec -> 19:30 the same day
+    expect(nextSlotIstInput('19:30', new Date('2026-12-22T12:30:00Z'))).toBe('2026-12-22T19:30');
+    // 20:00 IST on 31 Dec -> 19:30 on 1 Jan
+    expect(nextSlotIstInput('19:30', new Date('2026-12-31T14:30:00Z'))).toBe('2027-01-01T19:30');
   });
 
   it('enforces music license guard per platform', () => {

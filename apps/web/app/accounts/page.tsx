@@ -24,7 +24,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { formatDateTimeIst } from '@/lib/format';
+import { formatDateTimeIst, formatSlot12 } from '@/lib/format';
 
 function AccountsInner() {
   const searchParams = useSearchParams();
@@ -139,7 +139,7 @@ function AccountsInner() {
                     <div className="nb-card-sm bg-[#FFF6E5] p-3">
                       <p className="text-xs font-bold uppercase">Default slot</p>
                       <p className="mt-1 font-mono text-sm font-bold">
-                        {acc.defaultSlotIst} IST
+                        {formatSlot12(acc.defaultSlotIst)}
                       </p>
                       <p className="mt-0.5 text-xs font-medium">
                         {acc.platform === 'instagram'

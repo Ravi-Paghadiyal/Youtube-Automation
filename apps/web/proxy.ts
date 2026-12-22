@@ -29,5 +29,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+  // api/media/local-upload is excluded: the proxy buffers request bodies only up to 10 MB,
+  // which silently cut large video uploads. That route checks auth() itself.
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|api/media/local-upload).*)'],
 };

@@ -105,6 +105,7 @@ export interface PostTarget {
   ytPrivacy?: 'private' | 'unlisted' | 'public';
   ytMadeForKids?: boolean;
   ytSyntheticMedia?: boolean;
+  ytCategoryId?: string;
   igCaption?: string;
   igShareToFeed?: boolean;
 }

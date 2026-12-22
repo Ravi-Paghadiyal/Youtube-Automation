@@ -32,12 +32,14 @@ export function formatDateTimeIst(isoUtc: string): string {
   if (Number.isNaN(date.getTime())) return 'Invalid date';
   return new Intl.DateTimeFormat('en-IN', {
     timeZone: 'Asia/Kolkata',
-    day: '2-digit',
+    day: 'numeric',
     month: 'short',
-    hour: '2-digit',
+    hour: 'numeric',
     minute: '2-digit',
-    hour12: false,
-  }).format(date) + ' IST';
+    hour12: true,
+  })
+    .format(date)
+    .replace(/\b(am|pm)\b/i, (m) => m.toUpperCase());
 }
 
 export function formatTimeIst(isoUtc: string): string {
@@ -45,10 +47,22 @@ export function formatTimeIst(isoUtc: string): string {
   if (Number.isNaN(date.getTime())) return '--:--';
   return new Intl.DateTimeFormat('en-IN', {
     timeZone: 'Asia/Kolkata',
-    hour: '2-digit',
+    hour: 'numeric',
     minute: '2-digit',
-    hour12: false,
-  }).format(date);
+    hour12: true,
+  })
+    .format(date)
+    .replace(/\b(am|pm)\b/i, (m) => m.toUpperCase());
+}
+
+/** "19:30" -> "7:30 PM" (slot times are stored as 24-hour IST strings). */
+export function formatSlot12(hhmm: string): string {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!m) return hhmm;
+  const h = Number(m[1]);
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${m[2]} ${suffix}`;
 }
 
 export function formatDateIstInput(isoUtc: string): string {
@@ -84,4 +98,21 @@ export function isTrackAllowedOnPlatform(
   platform: Platform
 ): boolean {
   return track.allowedPlatforms.includes(platform);
+}
+
+/** Next occurrence of an IST "HH:mm" slot, as a datetime-local string "YYYY-MM-DDTHH:mm" in IST. */
+export function nextSlotIstInput(hhmm: string, now: Date = new Date()): string {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  const h = m ? Number(m[1]) : 19;
+  const min = m ? Number(m[2]) : 30;
+  const IST_OFFSET_MS = 330 * 60 * 1000;
+  const istNow = new Date(now.getTime() + IST_OFFSET_MS); // UTC fields now read as IST wall time
+  const slot = new Date(
+    Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate(), h, min)
+  );
+  if (slot.getTime() <= istNow.getTime()) slot.setUTCDate(slot.getUTCDate() + 1);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${slot.getUTCFullYear()}-${pad(slot.getUTCMonth() + 1)}-${pad(slot.getUTCDate())}T${pad(
+    slot.getUTCHours()
+  )}:${pad(slot.getUTCMinutes())}`;
 }

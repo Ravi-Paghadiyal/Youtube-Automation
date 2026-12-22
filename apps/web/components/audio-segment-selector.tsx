@@ -1,8 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Pause, Play, Volume2 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { Check, Pause, Play, Rewind, FastForward, Volume2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 import type { MusicTrack } from '@/lib/types';
@@ -35,6 +34,11 @@ function formatSec(sec: number): string {
   return `${mins}:${rem}`;
 }
 
+function formatClock(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 export function AudioSegmentSelector({
   idPrefix,
   videoSrc,
@@ -56,6 +60,11 @@ export function AudioSegmentSelector({
   const [dragMode, setDragMode] = React.useState<
     'start' | 'end' | 'window' | null
   >(null);
+
+  // "Listen first" player: plays the whole song so the user can find the part by ear.
+  const listenRef = React.useRef<HTMLAudioElement | null>(null);
+  const [listening, setListening] = React.useState(false);
+  const [listenTime, setListenTime] = React.useState(0);
 
   const svgRef = React.useRef<SVGSVGElement | null>(null);
   const dragOriginRef = React.useRef<{
@@ -104,7 +113,8 @@ export function AudioSegmentSelector({
           }
           setPeaks(computed);
           if (decoded.duration > 0) {
-            setAudioDuration(decoded.duration);
+            // Round down to 0.1 s so the End field's max is never below a value we display.
+            setAudioDuration(Math.floor(decoded.duration * 10) / 10);
           }
         } finally {
           await ctx.close().catch(() => {});
@@ -131,6 +141,42 @@ export function AudioSegmentSelector({
     }
     setPlaying(false);
   }, []);
+
+  const pauseListen = React.useCallback(() => {
+    listenRef.current?.pause();
+    setListening(false);
+  }, []);
+
+  const toggleListen = async () => {
+    const el = listenRef.current;
+    if (!el) return;
+    if (listening) {
+      pauseListen();
+      return;
+    }
+    stopPreview();
+    try {
+      await el.play();
+      setListening(true);
+    } catch {
+      setListening(false);
+    }
+  };
+
+  const seekListen = (sec: number) => {
+    const el = listenRef.current;
+    const clamped = Math.max(0, Math.min(audioDuration, sec));
+    if (el) el.currentTime = clamped;
+    setListenTime(clamped);
+  };
+
+  // Use the point the user is listening at as the start of the clip (clip length = video length).
+  const useListenPointAsStart = () => {
+    const start = Math.floor(Math.min(listenTime, Math.max(0, audioDuration - 1)) * 10) / 10;
+    const end = Math.floor(Math.min(audioDuration, start + videoDurationSec) * 10) / 10;
+    pauseListen();
+    onChange({ ...value, startSec: start, endSec: end });
+  };
 
   React.useEffect(() => {
     return () => {
@@ -199,6 +245,7 @@ export function AudioSegmentSelector({
     const videoEl = videoRef.current;
     const audioEl = audioRef.current;
     if (!audioEl) return;
+    pauseListen();
 
     try {
       if (!sourceConnectedRef.current && window.AudioContext) {
@@ -274,7 +321,13 @@ export function AudioSegmentSelector({
     }
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e?: React.PointerEvent<SVGSVGElement>) => {
+    // A tap on the yellow selection (no real drag) means "listen from here", same as outside it.
+    const origin = dragOriginRef.current;
+    if (e && dragMode === 'window' && origin && Math.abs(e.clientX - origin.clientX) < 4) {
+      seekListen(clientXToSeconds(e.clientX));
+      if (!listening) void toggleListen();
+    }
     setDragMode(null);
     dragOriginRef.current = null;
   };
@@ -282,6 +335,12 @@ export function AudioSegmentSelector({
   const startPct = (Math.max(0, value.startSec) / audioDuration) * 100;
   const endPct = (Math.min(audioDuration, value.endSec) / audioDuration) * 100;
   const selectedDuration = Math.max(0, value.endSec - value.startSec);
+  // How much of the video actually gets the song (the mix stops with the video).
+  const videoLen = Math.max(1, videoDurationSec);
+  const coveredSec = Math.min(selectedDuration, videoLen);
+  const coversWholeVideo = selectedDuration >= videoLen - 0.05;
+  const songUsedEndSec = Math.min(value.endSec, value.startSec + videoLen);
+  const usedEndPct = (Math.min(audioDuration, songUsedEndSec) / audioDuration) * 100;
 
   return (
     <div className="nb-card-sm space-y-4 bg-white p-3.5">
@@ -325,15 +384,101 @@ export function AudioSegmentSelector({
       )}
       <audio ref={audioRef} preload="metadata" src={audioSrc} />
 
+      {/* Step 1: listen to the song and pick the part by ear */}
+      <div className="space-y-2 border-[2px] border-[#111111] bg-[#FFF6E5] p-3 rounded-[6px]">
+        <p className="text-xs font-bold">
+          1. Gaana suno · 2. Pasand wala part aate hi &quot;Yahan se shuru&quot; dabao
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={() => void toggleListen()}>
+            {listening ? (
+              <>
+                <Pause className="h-4 w-4" aria-hidden="true" />
+                Pause song
+              </>
+            ) : (
+              <>
+                <Play className="h-4 w-4" aria-hidden="true" />
+                Play song
+              </>
+            )}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => seekListen(listenTime - 5)}
+            aria-label="Back 5 seconds"
+          >
+            <Rewind className="h-4 w-4" aria-hidden="true" />
+            5s
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => seekListen(listenTime + 5)}
+            aria-label="Forward 5 seconds"
+          >
+            5s
+            <FastForward className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          <span className="font-mono text-sm font-bold">
+            {formatClock(listenTime)} / {formatClock(audioDuration)}
+          </span>
+          <Button variant="primary" size="sm" onClick={useListenPointAsStart}>
+            <Check className="h-4 w-4" aria-hidden="true" />
+            Yahan se shuru
+          </Button>
+        </div>
+        <p className="text-xs text-[#111111]/75">
+          Tip: neeche waveform pe kahin bhi click karo, gaana wahin se bajega.
+        </p>
+      </div>
+      <audio
+        ref={listenRef}
+        preload="metadata"
+        src={audioSrc}
+        onTimeUpdate={(e) => setListenTime(e.currentTarget.currentTime)}
+        onPause={() => setListening(false)}
+        onEnded={() => setListening(false)}
+      />
+
+      {/* Does the song cover the whole Short? */}
+      <div
+        className={`space-y-2 border-[2px] border-[#111111] p-3 rounded-[6px] ${
+          coversWholeVideo ? 'bg-[#8BE28B]' : 'bg-[#FFD23F]'
+        }`}
+        role="status"
+      >
+        <p className="text-sm font-bold">
+          {coversWholeVideo
+            ? `✅ Gaana poori video pe chalega (0:00 se ${formatClock(videoLen)} tak)`
+            : `⚠️ Gaana sirf ${formatClock(coveredSec)} tak chalega. Video ${formatClock(
+                videoLen
+              )} ki hai, aakhri ${formatClock(videoLen - coveredSec)} bina gaane ke.`}
+        </p>
+        <div className="flex items-center gap-2">
+          <span className="w-12 text-xs font-bold">Video</span>
+          <div className="relative h-5 flex-1 overflow-hidden border-[2px] border-[#111111] bg-white rounded-[4px]">
+            <div
+              className="absolute inset-y-0 left-0 bg-[#111111]"
+              style={{ width: `${(coveredSec / videoLen) * 100}%` }}
+            />
+          </div>
+          <span className="w-12 text-right font-mono text-xs font-bold">{formatClock(videoLen)}</span>
+        </div>
+        <p className="text-xs">
+          Gaane ka hissa jo video mein jayega: {formatClock(value.startSec)} →{' '}
+          {formatClock(songUsedEndSec)}
+          {!coversWholeVideo && ' · poora cover karne ke liye "Yahan se shuru" dabao'}
+        </p>
+      </div>
+
       {/* Interactive Draggable Waveform */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-xs font-bold">
           <span>
-            Drag handles to pick song clip {decoding ? '(decoding waveform...)' : ''}
+            Ya handles khinch ke part chuno {decoding ? '(decoding waveform...)' : ''}
           </span>
-          {selectedDuration < videoDurationSec && (
-            <Badge className="bg-[#FFD23F]">Fades out at {selectedDuration.toFixed(1)}s (no loop)</Badge>
-          )}
         </div>
 
         <svg
@@ -342,10 +487,25 @@ export function AudioSegmentSelector({
           className="h-24 w-full touch-none select-none border-[3px] border-[#111111] bg-[#FFF6E5] rounded-[8px]"
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
-          onPointerLeave={handlePointerUp}
+          onPointerLeave={() => handlePointerUp()}
           role="img"
           aria-label={`Waveform for ${track.title}`}
         >
+          {/* Click anywhere on the waveform to listen from there */}
+          <rect
+            x={0}
+            y={0}
+            width={880}
+            height={96}
+            fill="transparent"
+            className="cursor-pointer"
+            onClick={(e) => {
+              const sec = clientXToSeconds(e.clientX);
+              seekListen(sec);
+              if (!listening) void toggleListen();
+            }}
+          />
+
           {/* Selected window highlight */}
           <rect
             x={(startPct / 100) * 880}
@@ -366,6 +526,19 @@ export function AudioSegmentSelector({
             }}
           />
 
+          {/* Part of the selection past the video's end is not used: hatch it */}
+          {value.endSec > songUsedEndSec + 0.05 && (
+            <rect
+              x={(usedEndPct / 100) * 880}
+              y={0}
+              width={Math.max(0, ((endPct - usedEndPct) / 100) * 880)}
+              height={96}
+              fill="#FFF6E5"
+              fillOpacity={0.8}
+              className="pointer-events-none"
+            />
+          )}
+
           {/* Waveform bars */}
           {peaks.map((amp, idx) => {
             const barWidth = 880 / BAR_COUNT;
@@ -373,7 +546,7 @@ export function AudioSegmentSelector({
             const h = Math.max(8, amp * 72);
             const y = (96 - h) / 2;
             const barSec = (idx / BAR_COUNT) * audioDuration;
-            const inWindow = barSec >= value.startSec && barSec <= value.endSec;
+            const inWindow = barSec >= value.startSec && barSec <= songUsedEndSec;
             return (
               <rect
                 key={idx}
@@ -425,6 +598,19 @@ export function AudioSegmentSelector({
             <rect x={-7} y={0} width={14} height={96} fill="#FF90E8" stroke="#111111" strokeWidth={2} />
             <line x1={0} y1={24} x2={0} y2={72} stroke="#111111" strokeWidth={2} />
           </g>
+
+          {/* Playhead of the listen player */}
+          {(listening || listenTime > 0) && (
+            <line
+              x1={(Math.min(listenTime, audioDuration) / audioDuration) * 880}
+              y1={0}
+              x2={(Math.min(listenTime, audioDuration) / audioDuration) * 880}
+              y2={96}
+              stroke="#FF6B6B"
+              strokeWidth={3}
+              className="pointer-events-none"
+            />
+          )}
         </svg>
       </div>
 
@@ -439,7 +625,7 @@ export function AudioSegmentSelector({
             type="number"
             min={0}
             max={Math.max(0, value.endSec - 0.5)}
-            step={0.5}
+            step={0.1}
             value={value.startSec}
             onChange={(e) =>
               onChange({
@@ -459,7 +645,7 @@ export function AudioSegmentSelector({
             type="number"
             min={value.startSec + 0.5}
             max={audioDuration}
-            step={0.5}
+            step={0.1}
             value={value.endSec}
             onChange={(e) =>
               onChange({
