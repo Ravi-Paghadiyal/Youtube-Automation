@@ -139,13 +139,38 @@ export function AppStateProvider({
     p.targets.some((t) => t.status === 'uploading' || t.status === 'processing')
   );
 
+  // A scheduled target whose time is due now or within 2 minutes is about to start.
+  const [nowMs, setNowMs] = React.useState(() => Date.now());
+  const hasDueSoonTargets = posts.some((p) =>
+    p.targets.some(
+      (t) =>
+        t.status === 'scheduled' &&
+        Boolean(t.scheduledAtUtc) &&
+        new Date(t.scheduledAtUtc).getTime() - nowMs < 2 * 60 * 1000
+    )
+  );
+
+  // Live updates without pressing F5: poll every 4 s while something is publishing or about to,
+  // every 15 s otherwise. Pause while the tab is hidden and refresh as soon as it is shown again.
+  const fastPoll = hasActiveTargets || hasDueSoonTargets;
   React.useEffect(() => {
-    if (!hasActiveTargets) return;
-    const timer = setInterval(() => {
+    const tick = () => {
+      if (document.visibilityState !== 'visible') return;
+      setNowMs(Date.now());
       void refreshState();
-    }, 4000);
-    return () => clearInterval(timer);
-  }, [hasActiveTargets, refreshState]);
+    };
+    const timer = setInterval(tick, fastPoll ? 4000 : 15000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [fastPoll, refreshState]);
 
   const importFromKit = React.useCallback(() => {
     setNotice(
