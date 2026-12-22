@@ -26,11 +26,16 @@ export interface SocialAccount {
   externalId: string;
   name: string;
   handle: string;
+  avatarUrl?: string;
   avatarInitials: string;
   accentColor: string;
   status: AccountHealth;
-  expiresAtUtc: string;
-  daysUntilExpiry: number;
+  tokenType: string;
+  isTestingApp: boolean;
+  expiresAtUtc: string | null;
+  daysUntilExpiry: number | null;
+  expiryLabel: string;
+  lastError?: string;
   dailyQuotaUsed: number;
   dailyQuotaLimit: number;
   quotaUnitLabel: string;

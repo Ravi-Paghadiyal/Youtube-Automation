@@ -61,6 +61,14 @@ export default function MusicLibraryPage() {
         ))}
       </div>
 
+      {filtered.length === 0 ? (
+        <Card className="p-6">
+          <p className="font-display text-lg font-bold">No music tracks seeded yet.</p>
+          <p className="mt-1 text-sm font-medium text-[#111111]/80">
+            Run <code className="font-mono font-bold">npm run db:seed</code> to populate the baseline licensed music catalog.
+          </p>
+        </Card>
+      ) : (
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         {filtered.map((track) => {
           const isPlaying = playingId === track.id;
@@ -141,6 +149,7 @@ export default function MusicLibraryPage() {
           );
         })}
       </div>
+      )}
     </div>
   );
 }

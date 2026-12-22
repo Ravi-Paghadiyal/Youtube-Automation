@@ -39,10 +39,11 @@ function ComposerInner() {
   const selectedMedia =
     media.find((m) => m.id === selectedMediaId) ?? media[0];
 
-  const [selectedAccountIds, setSelectedAccountIds] = React.useState<string[]>([
-    'acc-yt-main',
-    'acc-ig-main',
-  ]);
+  const [selectedAccountIds, setSelectedAccountIds] = React.useState<string[]>(() => {
+    const firstYt = accounts.find((a) => a.platform === 'youtube')?.id;
+    const firstIg = accounts.find((a) => a.platform === 'instagram')?.id;
+    return [firstYt, firstIg].filter((id): id is string => Boolean(id));
+  });
 
   const [ytTitle, setYtTitle] = React.useState(
     selectedMedia?.suggestedCopy.ytTitle ?? ''
@@ -67,9 +68,9 @@ function ComposerInner() {
   const [igShareToFeed, setIgShareToFeed] = React.useState(true);
 
   const [ytAudioMode, setYtAudioMode] = React.useState<AudioMode>('original');
-  const [ytTrackId, setYtTrackId] = React.useState<string>('trk-01');
-  const [igAudioMode, setIgAudioMode] = React.useState<AudioMode>('ig_library');
-  const [igTrackId, setIgTrackId] = React.useState<string>('trk-06');
+  const [ytTrackId, setYtTrackId] = React.useState<string>(music[0]?.id ?? '');
+  const [igAudioMode, setIgAudioMode] = React.useState<AudioMode>('original');
+  const [igTrackId, setIgTrackId] = React.useState<string>(music[0]?.id ?? '');
 
   const [scheduleMode, setScheduleMode] = React.useState<
     'now' | 'custom' | 'next_slot'
@@ -126,9 +127,12 @@ function ComposerInner() {
   const ytQuotaExceeded =
     ytUploadsUsed + ytSelectedCount > YOUTUBE_DAILY_UPLOADS_MAX;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedMedia) return;
+    if (!selectedMedia) {
+      showNotice('Upload or import a video in Phase 3 Library before creating a post.');
+      return;
+    }
     if (selectedAccounts.length === 0) {
       showNotice('Select at least one YouTube or Instagram account.');
       return;
@@ -154,7 +158,7 @@ function ComposerInner() {
         ? `\n\n${ytTrack.attributionText}`
         : '';
 
-    createPost({
+    await createPost({
       mediaId: selectedMedia.id,
       title: selectedMedia.title,
       caption: igCaption,

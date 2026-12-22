@@ -63,6 +63,14 @@ export default function LibraryPage() {
       </div>
 
       {/* 9:16 Video Grid */}
+      {filtered.length === 0 ? (
+        <Card>
+          <p className="font-display text-lg font-bold">No videos in library yet.</p>
+          <p className="mt-1 text-sm font-medium text-[#111111]/80">
+            R2 uploads arrive in Phase 3, and origin-paper-kit import arrives in Phase 6.
+          </p>
+        </Card>
+      ) : (
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {filtered.map((item) => (
           <Card key={item.id} className="flex flex-col justify-between p-4">
@@ -131,6 +139,7 @@ export default function LibraryPage() {
           </Card>
         ))}
       </div>
+      )}
 
       <Dialog
         open={Boolean(previewItem)}

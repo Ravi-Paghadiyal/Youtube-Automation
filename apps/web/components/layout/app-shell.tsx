@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { signOut } from 'next-auth/react';
 import { usePathname } from 'next/navigation';
 import {
   BarChart3,
@@ -11,6 +12,7 @@ import {
   Film,
   LayoutDashboard,
   ListChecks,
+  LogOut,
   Menu,
   Music2,
   Plus,
@@ -34,11 +36,21 @@ const NAV_ITEMS = [
   { href: '/settings', label: 'Settings', icon: Settings },
 ] as const;
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({
+  children,
+  userEmail,
+}: {
+  children: React.ReactNode;
+  userEmail?: string | null;
+}) {
   const pathname = usePathname();
   const { notice, clearNotice } = useAppState();
   const [openForPath, setOpenForPath] = React.useState<string | null>(null);
   const mobileOpen = openForPath === pathname;
+
+  if (pathname === '/login') {
+    return <>{children}</>;
+  }
 
   const navContent = (
     <div className="flex h-full flex-col justify-between gap-6">
@@ -85,14 +97,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
       </div>
 
-      <div className="nb-card-sm bg-[#FFF6E5] p-3.5">
-        <div className="flex items-center gap-2 font-mono text-xs font-bold">
-          <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>IST (Asia/Kolkata)</span>
+      <div className="space-y-3">
+        <div className="nb-card-sm bg-[#FFF6E5] p-3.5">
+          <div className="flex items-center gap-2 font-mono text-xs font-bold">
+            <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>IST (Asia/Kolkata)</span>
+          </div>
+          {userEmail && (
+            <p className="mt-1 truncate font-mono text-[11px] font-bold text-[#111111]/85">
+              {userEmail}
+            </p>
+          )}
         </div>
-        <p className="mt-1 text-xs font-medium text-[#111111]/80">
-          Stored in UTC, displayed in IST. Phase 1 UI preview using sample data.
-        </p>
+
+        <Button
+          variant="secondary"
+          size="sm"
+          className="w-full"
+          onClick={() => signOut({ callbackUrl: '/login' })}
+        >
+          <LogOut className="h-4 w-4" aria-hidden="true" />
+          Sign out
+        </Button>
       </div>
     </div>
   );

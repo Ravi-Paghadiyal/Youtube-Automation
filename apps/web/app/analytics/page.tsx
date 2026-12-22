@@ -23,14 +23,9 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Label, Select } from '@/components/ui/input';
-import {
-  MOCK_DAILY_METRICS,
-  MOCK_HEATMAP,
-  SUGGESTED_SLOTS_IST,
-} from '@/mock';
 
 export default function AnalyticsPage() {
-  const { accounts } = useAppState();
+  const { accounts, dailyMetrics, heatmap } = useAppState();
   const [selectedAccountId, setSelectedAccountId] = React.useState('all');
 
   const multiplier =
@@ -40,7 +35,7 @@ export default function AnalyticsPage() {
         ? 0.72
         : 0.45;
 
-  const chartData = MOCK_DAILY_METRICS.map((point) => ({
+  const chartData = dailyMetrics.map((point) => ({
     ...point,
     youtubeViews: Math.round(point.youtubeViews * multiplier),
     instagramViews: Math.round(point.instagramViews * multiplier),
@@ -83,62 +78,68 @@ export default function AnalyticsPage() {
           <div>
             <CardTitle>30-Day Views by Platform</CardTitle>
             <CardDescription>
-              Pulled at 1h, 24h, and 72h after publishing (sample metrics).
+              Pulled at 1h, 24h, and 72h after publishing.
             </CardDescription>
           </div>
           <Badge className="bg-[#8BE28B]">
             <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
-            +28% vs prior 30d
+            Phase 8 metrics sync
           </Badge>
         </CardHeader>
         <CardContent>
-          <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#111111" strokeOpacity={0.25} />
-                <XAxis
-                  dataKey="dateLabel"
-                  tick={{ fill: '#111111', fontSize: 12, fontWeight: 700 }}
-                  axisLine={{ stroke: '#111111', strokeWidth: 2 }}
-                />
-                <YAxis
-                  tick={{ fill: '#111111', fontSize: 12, fontWeight: 700 }}
-                  axisLine={{ stroke: '#111111', strokeWidth: 2 }}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    border: '3px solid #111111',
-                    borderRadius: '8px',
-                    boxShadow: '4px 4px 0 #111111',
-                    fontWeight: 700,
-                  }}
-                />
-                <Legend
-                  iconType="square"
-                  iconSize={14}
-                  wrapperStyle={{ color: '#111111', fontWeight: 700, paddingTop: '8px' }}
-                  formatter={(value) => (
-                    <span className="font-bold text-[#111111]">{value}</span>
-                  )}
-                />
-                <Bar
-                  dataKey="youtubeViews"
-                  name="YouTube Views"
-                  fill="#FF6B6B"
-                  stroke="#111111"
-                  strokeWidth={2}
-                />
-                <Bar
-                  dataKey="instagramViews"
-                  name="Instagram Views"
-                  fill="#FF90E8"
-                  stroke="#111111"
-                  strokeWidth={2}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {chartData.length === 0 ? (
+            <div className="nb-card-sm bg-[#FFF6E5] p-6 text-sm font-medium">
+              No published post metrics recorded yet. Metrics collection runs in Phase 8 once posts are published.
+            </div>
+          ) : (
+            <div className="h-72 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#111111" strokeOpacity={0.25} />
+                  <XAxis
+                    dataKey="dateLabel"
+                    tick={{ fill: '#111111', fontSize: 12, fontWeight: 700 }}
+                    axisLine={{ stroke: '#111111', strokeWidth: 2 }}
+                  />
+                  <YAxis
+                    tick={{ fill: '#111111', fontSize: 12, fontWeight: 700 }}
+                    axisLine={{ stroke: '#111111', strokeWidth: 2 }}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#FFFFFF',
+                      border: '3px solid #111111',
+                      borderRadius: '8px',
+                      boxShadow: '4px 4px 0 #111111',
+                      fontWeight: 700,
+                    }}
+                  />
+                  <Legend
+                    iconType="square"
+                    iconSize={14}
+                    wrapperStyle={{ color: '#111111', fontWeight: 700, paddingTop: '8px' }}
+                    formatter={(value) => (
+                      <span className="font-bold text-[#111111]">{value}</span>
+                    )}
+                  />
+                  <Bar
+                    dataKey="youtubeViews"
+                    name="YouTube Views"
+                    fill="#FF6B6B"
+                    stroke="#111111"
+                    strokeWidth={2}
+                  />
+                  <Bar
+                    dataKey="instagramViews"
+                    name="Instagram Views"
+                    fill="#FF90E8"
+                    stroke="#111111"
+                    strokeWidth={2}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -153,41 +154,53 @@ export default function AnalyticsPage() {
             </div>
           </CardHeader>
           <CardContent>
-            <HeatmapGrid cells={MOCK_HEATMAP} />
+            {heatmap.length > 0 ? (
+              <HeatmapGrid cells={heatmap} />
+            ) : (
+              <div className="nb-card-sm bg-[#FFF6E5] p-6 text-sm font-medium">
+                No audience activity records yet. Connect Instagram accounts and pull insights in Phase 8.
+              </div>
+            )}
           </CardContent>
         </Card>
 
         <Card className="xl:col-span-4">
           <CardHeader>
             <div>
-              <CardTitle>Suggested Next Slots</CardTitle>
+              <CardTitle>Default Account Slots</CardTitle>
               <CardDescription>
-                Ranked by median views (80% top slots, 20% explore).
+                Starting IST schedule slots per connected account.
               </CardDescription>
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            {SUGGESTED_SLOTS_IST.map((slot, idx) => (
-              <div
-                key={slot.label}
-                className={`nb-card-sm p-3.5 ${
-                  idx === 0 ? 'bg-[#FFD23F]' : 'bg-[#FFF6E5]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-display text-sm font-bold">
-                    <Clock className="h-4 w-4" aria-hidden="true" />
-                    {slot.label}
-                  </span>
-                  <Badge className="bg-white font-mono">
-                    {slot.medianViews}
-                  </Badge>
-                </div>
-                <p className="mt-1 font-mono text-xs font-bold">
-                  {slot.account}
-                </p>
+            {accounts.length === 0 ? (
+              <div className="nb-card-sm bg-[#FFF6E5] p-4 text-sm font-medium">
+                Connect accounts to see their configured IST slots.
               </div>
-            ))}
+            ) : (
+              accounts.map((acc, idx) => (
+                <div
+                  key={acc.id}
+                  className={`nb-card-sm p-3.5 ${
+                    idx === 0 ? 'bg-[#FFD23F]' : 'bg-[#FFF6E5]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-display text-sm font-bold">
+                      <Clock className="h-4 w-4" aria-hidden="true" />
+                      {acc.defaultSlotIst} IST
+                    </span>
+                    <Badge className="bg-white font-mono">
+                      {acc.platform.toUpperCase()}
+                    </Badge>
+                  </div>
+                  <p className="mt-1 font-mono text-xs font-bold">
+                    {acc.handle}
+                  </p>
+                </div>
+              ))
+            )}
           </CardContent>
         </Card>
       </div>

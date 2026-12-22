@@ -21,21 +21,44 @@ Docker Compose · GitHub Actions · YouTube Data API v3 · Instagram Graph API
 - [ ] Phase 8: Analytics + best-time engine
 
 ## Setup
-1. Install Node.js 22+ and run `npm install` at the repository root.
-2. Start the Phase 1 UI (uses sample data in `apps/web/mock/`):
+1. Install Node.js 22+ and Docker Desktop, then copy `.env.example` to `.env` and fill in your values:
+   - Generate a 32-byte hex `TOKEN_ENCRYPTION_KEY` and a random `AUTH_SECRET`
+   - Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` for dashboard login
+   - Set `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `META_APP_ID`, `META_APP_SECRET`
+2. Install dependencies and start local Postgres + Redis:
+   ```powershell
+   npm install
+   docker compose up -d
+   ```
+3. Push the Prisma schema (or run migrations) and seed the admin user + baseline music catalog:
+   ```powershell
+   npm run db:generate
+   npm run db:push
+   npm run db:seed
+   ```
+4. Start the dashboard and worker (in two terminals):
    ```powershell
    npm run dev
+   npm run dev:worker
    ```
-   Open [http://localhost:3000](http://localhost:3000).
-3. Run checks:
-   ```powershell
-   npm run lint
-   npm run typecheck
-   npm test
-   npm run build
-   ```
-4. Phase 0 spike scripts (optional, requires `.env` copied from `.env.example`):
-   ```powershell
-   npx tsx "scripts/spike/youtube-upload.ts" --file "C:\path\to\reel.mp4"
-   npx tsx "scripts/spike/instagram-reel.ts" --file "C:\path\to\reel.mp4"
-   ```
+   Open [http://localhost:3000](http://localhost:3000) and sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+
+### Connect accounts
+Register these exact OAuth redirect URIs before connecting accounts on the **Accounts** page:
+- **Google (YouTube Data API v3):** `http://localhost:3000/api/oauth/youtube/callback`
+- **Meta (Facebook Login for Instagram):** `http://localhost:3000/api/oauth/instagram/callback`
+
+### Checks
+```powershell
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+### Phase 0 spike scripts (optional)
+Requires `.env` values for `YT_REFRESH_TOKEN` / `IG_USER_ID` / `IG_ACCESS_TOKEN`:
+```powershell
+npx tsx "scripts/spike/youtube-upload.ts" --file "C:\path\to\reel.mp4"
+npx tsx "scripts/spike/instagram-reel.ts" --file "C:\path\to\reel.mp4"
+```

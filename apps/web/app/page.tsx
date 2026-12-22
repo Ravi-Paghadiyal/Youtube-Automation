@@ -34,11 +34,9 @@ import {
   YOUTUBE_DAILY_UPLOADS_MAX,
   YOUTUBE_UNITS_PER_UPLOAD,
 } from '@/lib/format';
-import { MOCK_HEATMAP } from '@/mock';
 
 export default function DashboardPage() {
-  const { accounts, posts, importFromKit, retryTarget, reconnectAccount } =
-    useAppState();
+  const { accounts, posts, heatmap, importFromKit, retryTarget } = useAppState();
 
   const allTargets = posts.flatMap((post) =>
     post.targets.map((target) => ({ post, target }))
@@ -187,60 +185,69 @@ export default function DashboardPage() {
           </CardHeader>
 
           <CardContent className="space-y-3">
-            {queueItems.map(({ post, target }) => {
-              const acc = accountById.get(target.accountId);
-              return (
-                <div
-                  key={target.id}
-                  className="nb-card-sm flex flex-col justify-between gap-3 p-3.5 sm:flex-row sm:items-center"
-                >
-                  <div className="min-w-0 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <PlatformBadge platform={target.platform} />
-                      <StatusBadge status={target.status} />
-                      <span className="font-mono text-xs font-bold">
-                        {acc?.handle ?? target.accountId}
-                      </span>
-                    </div>
-                    <p className="truncate font-display text-base font-bold">
-                      {post.title}
-                    </p>
-                    <p className="font-mono text-xs font-bold text-[#111111]/75">
-                      {formatDateTimeIst(target.scheduledAtUtc)}
-                    </p>
-                    {target.error && (
-                      <p className="nb-chip bg-[#FF6B6B]/25 px-2 py-1 text-xs font-bold">
-                        {target.error}
+            {queueItems.length === 0 ? (
+              <div className="nb-card-sm bg-[#FFF6E5] p-5 text-sm font-medium">
+                <p className="font-display font-bold">No posts queued yet.</p>
+                <p className="mt-1">
+                  Connect your accounts on the Accounts page, then upload or schedule in Phase 3+.
+                </p>
+              </div>
+            ) : (
+              queueItems.map(({ post, target }) => {
+                const acc = accountById.get(target.accountId);
+                return (
+                  <div
+                    key={target.id}
+                    className="nb-card-sm flex flex-col justify-between gap-3 p-3.5 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <PlatformBadge platform={target.platform} />
+                        <StatusBadge status={target.status} />
+                        <span className="font-mono text-xs font-bold">
+                          {acc?.handle ?? target.accountId}
+                        </span>
+                      </div>
+                      <p className="truncate font-display text-base font-bold">
+                        {post.title}
                       </p>
-                    )}
-                  </div>
+                      <p className="font-mono text-xs font-bold text-[#111111]/75">
+                        {formatDateTimeIst(target.scheduledAtUtc)}
+                      </p>
+                      {target.error && (
+                        <p className="nb-chip bg-[#FF6B6B]/25 px-2 py-1 text-xs font-bold">
+                          {target.error}
+                        </p>
+                      )}
+                    </div>
 
-                  <div className="flex shrink-0 items-center gap-2">
-                    {target.status === 'failed' && (
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={() => retryTarget(post.id, target.id)}
-                      >
-                        <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                        Retry
-                      </Button>
-                    )}
-                    {target.permalink && (
-                      <a
-                        href={target.permalink}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="nb-btn inline-flex min-h-[44px] items-center gap-1.5 bg-[#8BE28B] px-3 py-1.5 text-sm font-bold"
-                      >
-                        Open
-                        <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                      </a>
-                    )}
+                    <div className="flex shrink-0 items-center gap-2">
+                      {target.status === 'failed' && (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => void retryTarget(post.id, target.id)}
+                        >
+                          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                          Retry
+                        </Button>
+                      )}
+                      {target.permalink && (
+                        <a
+                          href={target.permalink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="nb-btn inline-flex min-h-[44px] items-center gap-1.5 bg-[#8BE28B] px-3 py-1.5 text-sm font-bold"
+                        >
+                          Open
+                          <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </CardContent>
         </Card>
 
@@ -265,41 +272,58 @@ export default function DashboardPage() {
             </CardHeader>
 
             <CardContent className="space-y-3">
-              {accounts.map((account) => (
-                <div
-                  key={account.id}
-                  className="nb-card-sm flex flex-wrap items-center justify-between gap-3 p-3"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <PlatformBadge platform={account.platform} />
-                      <HealthBadge health={account.status} />
-                    </div>
-                    <p className="font-display text-sm font-bold">
-                      {account.name}{' '}
-                      <span className="font-mono text-xs font-bold text-[#111111]/75">
-                        {account.handle}
-                      </span>
-                    </p>
-                    <p className="font-mono text-xs font-bold text-[#111111]/80">
-                      {account.daysUntilExpiry > 0
-                        ? `Token expires in ${account.daysUntilExpiry}d`
-                        : 'Token expired — reconnect required'}
-                    </p>
-                  </div>
-
-                  {account.status !== 'ok' && (
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() => reconnectAccount(account.id)}
+              {accounts.length === 0 ? (
+                <div className="nb-card-sm space-y-3 bg-[#FFF6E5] p-4 text-sm">
+                  <p className="font-bold">No channels connected yet.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href="/api/oauth/youtube/start"
+                      className="nb-btn inline-flex min-h-[44px] items-center gap-1.5 bg-[#FF6B6B] px-3 py-1.5 text-xs font-bold"
                     >
-                      <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                      Reconnect
-                    </Button>
-                  )}
+                      Connect YouTube
+                    </a>
+                    <a
+                      href="/api/oauth/instagram/start"
+                      className="nb-btn inline-flex min-h-[44px] items-center gap-1.5 bg-[#FF90E8] px-3 py-1.5 text-xs font-bold"
+                    >
+                      Connect Instagram
+                    </a>
+                  </div>
                 </div>
-              ))}
+              ) : (
+                accounts.map((account) => (
+                  <div
+                    key={account.id}
+                    className="nb-card-sm flex flex-wrap items-center justify-between gap-3 p-3"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <PlatformBadge platform={account.platform} />
+                        <HealthBadge health={account.status} />
+                      </div>
+                      <p className="font-display text-sm font-bold">
+                        {account.name}{' '}
+                        <span className="font-mono text-xs font-bold text-[#111111]/75">
+                          {account.handle}
+                        </span>
+                      </p>
+                      <p className="font-mono text-xs font-bold text-[#111111]/80">
+                        {account.expiryLabel}
+                      </p>
+                    </div>
+
+                    {account.status !== 'ok' && (
+                      <a
+                        href={`/api/oauth/${account.platform}/start`}
+                        className="nb-btn inline-flex min-h-[44px] items-center gap-1.5 bg-[#FFD23F] px-3 py-1.5 text-sm font-bold"
+                      >
+                        <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                        Reconnect
+                      </a>
+                    )}
+                  </div>
+                ))
+              )}
             </CardContent>
           </Card>
 
@@ -332,7 +356,13 @@ export default function DashboardPage() {
                 <Badge className="bg-white font-mono">IST</Badge>
               </div>
 
-              <HeatmapGrid cells={MOCK_HEATMAP} compact />
+              {heatmap.length > 0 ? (
+                <HeatmapGrid cells={heatmap} compact />
+              ) : (
+                <p className="nb-card-sm bg-[#FFF6E5] p-3 text-xs font-medium">
+                  Audience heatmap data populates in Phase 8 from Instagram insights and post metrics.
+                </p>
+              )}
             </CardContent>
           </Card>
         </div>

@@ -14,6 +14,35 @@ if (process.env.NODE_ENV !== 'production') {
   globalForPrisma.prisma = prisma;
 }
 
-export * from '@prisma/client';
-export * from './crypto.js';
-export * from './health.js';
+export {
+  PrismaClient,
+  Platform,
+  AccountHealth,
+  MediaSource,
+  TargetStatus,
+  AudioMode,
+  LicenseType,
+  type User,
+  type SocialAccount,
+  type MediaAsset,
+  type Post,
+  type PostTarget,
+  type MusicTrack,
+  type JobLog,
+  type QuotaUsage,
+  type Metric,
+  type AudienceActivity,
+  type AppSetting,
+} from '@prisma/client';
+export {
+  decryptToken,
+  encryptToken,
+  hashPassword,
+  parseEncryptionKey,
+  verifyPassword,
+} from './crypto.js';
+export {
+  computeTokenHealth,
+  type TokenHealthInput,
+  type TokenHealthResult,
+} from './health.js';

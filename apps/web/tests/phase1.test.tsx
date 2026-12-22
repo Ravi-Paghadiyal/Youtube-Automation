@@ -3,10 +3,6 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { AppStateProvider } from '@/components/app-state';
 import { AppShell } from '@/components/layout/app-shell';
 import DashboardPage from '@/app/page';
-
-vi.mock('next/navigation', () => ({
-  usePathname: () => '/',
-}));
 import {
   formatDateTimeIst,
   INSTAGRAM_CAPTION_MAX,
@@ -14,7 +10,23 @@ import {
   istInputToUtcIso,
   YOUTUBE_TITLE_MAX,
 } from '@/lib/format';
-import { MOCK_ACCOUNTS, MOCK_MEDIA, MOCK_MUSIC } from '@/mock';
+import {
+  MOCK_ACCOUNTS,
+  MOCK_DAILY_METRICS,
+  MOCK_HEATMAP,
+  MOCK_MEDIA,
+  MOCK_MUSIC,
+  MOCK_POSTS,
+  MOCK_SETTINGS,
+} from '@/mock';
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/',
+}));
+
+vi.mock('next-auth/react', () => ({
+  signOut: vi.fn(),
+}));
 
 describe('Phase 1 helpers & mock invariants', () => {
   it('converts IST input to UTC ISO and formats back in IST', () => {
@@ -58,10 +70,20 @@ describe('Phase 1 helpers & mock invariants', () => {
 });
 
 describe('Dashboard UI', () => {
-  it('renders required Phase 1 Dashboard actions, Accounts health, and Best times slot', () => {
+  it('renders required Dashboard actions, Accounts health with Testing mode, and Best times slot', () => {
     render(
-      <AppStateProvider>
-        <AppShell>
+      <AppStateProvider
+        initialState={{
+          accounts: MOCK_ACCOUNTS,
+          media: MOCK_MEDIA,
+          posts: MOCK_POSTS,
+          music: MOCK_MUSIC,
+          settings: MOCK_SETTINGS,
+          dailyMetrics: MOCK_DAILY_METRICS,
+          heatmap: MOCK_HEATMAP,
+        }}
+      >
+        <AppShell userEmail="admin@autopost.local">
           <DashboardPage />
         </AppShell>
       </AppStateProvider>
@@ -75,7 +97,11 @@ describe('Dashboard UI', () => {
     for (const link of newPostLinks) {
       expect(link).toHaveAttribute('href', '/new-post');
     }
+
     expect(screen.getByRole('heading', { name: 'Accounts' })).toBeInTheDocument();
+    expect(screen.getByText(/expires in 6 days \(Testing mode\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Never expires \(Page token\)/i)).toBeInTheDocument();
+
     expect(
       screen.getByRole('heading', { name: 'Best times' })
     ).toBeInTheDocument();
@@ -90,6 +116,6 @@ describe('Dashboard UI', () => {
     expect(metricsSection.querySelector('.bg-\\[\\#FFD23F\\]')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Import from kit/i }));
-    expect(screen.getByText(/from origin-paper-kit/i)).toBeInTheDocument();
+    expect(screen.getByText(/Phase 6/i)).toBeInTheDocument();
   });
 });
