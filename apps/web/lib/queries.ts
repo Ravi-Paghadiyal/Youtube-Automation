@@ -25,6 +25,10 @@ function getPacificDateKey(now = new Date()): string {
   }).format(now);
 }
 
+function getUtcDateKey(now = new Date()): string {
+  return now.toISOString().slice(0, 10);
+}
+
 export interface HydratedState {
   accounts: SocialAccount[];
   media: MediaAsset[];
@@ -37,6 +41,7 @@ export interface HydratedState {
 
 export async function loadAppStateFromDb(): Promise<HydratedState> {
   const todayPacific = getPacificDateKey();
+  const todayUtc = getUtcDateKey();
 
   const [
     rawAccounts,
@@ -56,12 +61,16 @@ export async function loadAppStateFromDb(): Promise<HydratedState> {
     }),
     prisma.musicTrack.findMany({ orderBy: { createdAt: 'asc' } }),
     prisma.appSetting.findUnique({ where: { id: 'default' } }),
-    prisma.quotaUsage.findMany({ where: { dateKey: todayPacific } }),
+    prisma.quotaUsage.findMany({
+      where: { dateKey: { in: [todayPacific, todayUtc] } },
+    }),
     prisma.metric.findMany({ orderBy: { capturedAt: 'asc' }, take: 60 }),
     prisma.audienceActivity.findMany(),
   ]);
 
-  const ytQuotaRow = rawQuota.find((q) => q.platform === 'youtube');
+  const ytQuotaRow = rawQuota.find(
+    (q) => q.platform === 'youtube' && q.dateKey === todayPacific
+  );
   const ytUnitsUsed = ytQuotaRow?.unitsUsed ?? 0;
 
   // Never serialize accessTokenEnc or refreshTokenEnc to client payloads
@@ -76,7 +85,10 @@ export async function loadAppStateFromDb(): Promise<HydratedState> {
     });
 
     const igQuotaRow = rawQuota.find(
-      (q) => q.platform === 'instagram' && q.projectOrAccountKey === acc.externalId
+      (q) =>
+        q.platform === 'instagram' &&
+        q.dateKey === todayUtc &&
+        q.projectOrAccountKey === acc.externalId
     );
 
     const displayExpiry = acc.refreshTokenExpiresAt ?? acc.expiresAt;

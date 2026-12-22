@@ -8,7 +8,7 @@ loadEnv({ path: path.resolve(process.cwd(), '../../.env') });
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  serverExternalPackages: ['@prisma/client', 'pino'],
+  serverExternalPackages: ['@prisma/client', 'pino', 'bullmq', 'ioredis'],
 };
 
 export default nextConfig;

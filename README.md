@@ -25,6 +25,7 @@ Docker Compose · GitHub Actions · YouTube Data API v3 · Instagram Graph API
    - Generate a 32-byte hex `TOKEN_ENCRYPTION_KEY` and a random `AUTH_SECRET`
    - Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` for dashboard login
    - Set `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `META_APP_ID`, `META_APP_SECRET`
+   - Media storage defaults to `STORAGE_DRIVER=local` (stores files in git-ignored `uploads/`, served through authenticated `/api/media/[id]/file`). Set `STORAGE_DRIVER=r2` with `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` for Cloudflare R2.
 2. Install dependencies and start local Postgres + Redis:
    ```powershell
    npm install
@@ -47,6 +48,12 @@ Docker Compose · GitHub Actions · YouTube Data API v3 · Instagram Graph API
 Register these exact OAuth redirect URIs before connecting accounts on the **Accounts** page:
 - **Google (YouTube Data API v3):** `http://localhost:3000/api/oauth/youtube/callback`
 - **Meta (Facebook Login for Instagram):** `http://localhost:3000/api/oauth/instagram/callback`
+
+### Library & Post now (Phase 3)
+1. Go to **Library** → **Upload video**, pick a 9:16 `.mp4` or `.mov`, and preview it in the player.
+2. Click **Use** to open **New post**, select a connected YouTube channel and Instagram account, optionally toggle the YouTube synthetic/AI content label (`status.containsSyntheticMedia`), and click **Post now**.
+3. Track live status (`uploading` → `processing` → `published` with clickable YouTube/Instagram links) on **Posts** or **Dashboard**.
+4. Record a short walkthrough of uploading from the dashboard and submit the YouTube API Services compliance audit form with your domain, privacy policy, and terms URLs.
 
 ### Checks
 ```powershell

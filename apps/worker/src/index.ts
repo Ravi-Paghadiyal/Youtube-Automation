@@ -4,9 +4,11 @@ loadEnv({ path: new URL('../../../.env', import.meta.url) });
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { logger } from './logger.js';
+import { publishTargetById } from './publish.js';
 import { runTokenRefreshCycle } from './token-refresh.js';
 
 export const TOKEN_QUEUE_NAME = 'token-health';
+export const PUBLISH_QUEUE_NAME = 'publish';
 
 async function startWorker() {
   const redisUrl = process.env.REDIS_URL?.trim() || 'redis://localhost:6379';
@@ -14,7 +16,7 @@ async function startWorker() {
 
   const tokenQueue = new Queue(TOKEN_QUEUE_NAME, { connection });
 
-  const worker = new Worker(
+  const tokenWorker = new Worker(
     TOKEN_QUEUE_NAME,
     async (job) => {
       logger.info({ jobId: job.id, name: job.name }, 'Running token refresh job');
@@ -23,10 +25,23 @@ async function startWorker() {
     { connection }
   );
 
-  worker.on('failed', (job, err) => {
+  const publishWorker = new Worker<{ targetId: string }>(
+    PUBLISH_QUEUE_NAME,
+    async (job) => {
+      logger.info({ jobId: job.id, targetId: job.data.targetId }, 'Processing publish target');
+      await publishTargetById(job.data.targetId);
+    },
+    { connection, concurrency: 2 }
+  );
+
+  tokenWorker.on('failed', (job, err) => {
+    logger.error({ jobId: job?.id, err: err.message }, 'Token refresh job failed');
+  });
+
+  publishWorker.on('failed', (job, err) => {
     logger.error(
-      { jobId: job?.id, err: err.message },
-      'Token refresh job failed'
+      { jobId: job?.id, targetId: job?.data?.targetId, err: err.message },
+      'Publish job failed'
     );
   });
 
@@ -38,10 +53,11 @@ async function startWorker() {
   );
   await tokenQueue.add('refresh-on-startup', {}, { removeOnComplete: 10, removeOnFail: 20 });
 
-  logger.info('AutoPost worker listening for token health jobs');
+  logger.info('AutoPost worker listening on token-health and publish queues');
 
   const shutdown = async () => {
-    await worker.close();
+    await publishWorker.close();
+    await tokenWorker.close();
     await tokenQueue.close();
     await connection.quit();
     process.exit(0);

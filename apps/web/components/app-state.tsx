@@ -43,7 +43,12 @@ export interface CreatePostInput {
   title: string;
   caption: string;
   hashtags: string[];
-  targets: Array<Omit<PostTarget, 'id' | 'postId' | 'attempts'>>;
+  targets: Array<
+    Omit<PostTarget, 'id' | 'postId' | 'attempts'> & {
+      publishNow?: boolean;
+      ytTags?: string[];
+    }
+  >;
 }
 
 interface AppStateContextValue {
@@ -59,6 +64,7 @@ interface AppStateContextValue {
   showNotice: (msg: string) => void;
   refreshState: () => Promise<void>;
   importFromKit: () => void;
+  deleteMedia: (mediaId: string) => Promise<void>;
   retryTarget: (postId: string, targetId: string) => Promise<void>;
   rescheduleTarget: (
     postId: string,
@@ -66,7 +72,7 @@ interface AppStateContextValue {
     newUtcIso: string
   ) => Promise<void>;
   cancelTarget: (postId: string, targetId: string) => Promise<void>;
-  createPost: (input: CreatePostInput) => Promise<void>;
+  createPost: (input: CreatePostInput) => Promise<boolean>;
   refreshAccount: (accountId: string) => Promise<void>;
   disconnectAccount: (accountId: string) => Promise<void>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
@@ -125,11 +131,36 @@ export function AppStateProvider({
     setHeatmap(data.heatmap);
   }, []);
 
+  const hasActiveTargets = posts.some((p) =>
+    p.targets.some((t) => t.status === 'uploading' || t.status === 'processing')
+  );
+
+  React.useEffect(() => {
+    if (!hasActiveTargets) return;
+    const timer = setInterval(() => {
+      void refreshState();
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [hasActiveTargets, refreshState]);
+
   const importFromKit = React.useCallback(() => {
     setNotice(
-      'Kit render import is scheduled for Phase 6 (reads KIT_DIR renders into PostgreSQL & R2).'
+      'Kit render import is scheduled for Phase 6 (reads KIT_DIR renders into PostgreSQL & storage).'
     );
   }, []);
+
+  const deleteMedia = React.useCallback(
+    async (mediaId: string) => {
+      const res = await fetch(`/api/media/${mediaId}`, { method: 'DELETE' });
+      if (!res.ok) {
+        setNotice('Failed to delete video.');
+        return;
+      }
+      await refreshState();
+      setNotice('Video deleted from library and storage.');
+    },
+    [refreshState]
+  );
 
   const retryTarget = React.useCallback(
     async (_postId: string, targetId: string) => {
@@ -143,7 +174,7 @@ export function AppStateProvider({
         return;
       }
       await refreshState();
-      setNotice('Retry saved in database.');
+      setNotice('Retry queued from last saved platform step.');
     },
     [refreshState]
   );
@@ -183,18 +214,20 @@ export function AppStateProvider({
   );
 
   const createPost = React.useCallback(
-    async (input: CreatePostInput) => {
+    async (input: CreatePostInput): Promise<boolean> => {
       const res = await fetch('/api/posts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        setNotice('Failed to save post.');
-        return;
+        setNotice(data.error || 'Failed to publish or save post.');
+        return false;
       }
       await refreshState();
-      setNotice(`Saved "${input.title}" to database.`);
+      setNotice(`Queued "${input.title}" for publishing.`);
+      return true;
     },
     [refreshState]
   );
@@ -265,6 +298,7 @@ export function AppStateProvider({
       showNotice,
       refreshState,
       importFromKit,
+      deleteMedia,
       retryTarget,
       rescheduleTarget,
       cancelTarget,
@@ -286,6 +320,7 @@ export function AppStateProvider({
       showNotice,
       refreshState,
       importFromKit,
+      deleteMedia,
       retryTarget,
       rescheduleTarget,
       cancelTarget,

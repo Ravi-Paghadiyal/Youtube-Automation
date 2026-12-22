@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@autopost/db';
 import { z } from 'zod';
 import { auth } from '@/auth';
+import { enqueuePublishTarget } from '@/lib/queue';
 
 const patchTargetSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('retry') }),
@@ -39,15 +40,16 @@ export async function PATCH(
     await prisma.postTarget.update({
       where: { id: targetId },
       data: {
-        status: 'processing',
+        status: 'uploading',
+        currentStep: 'retry_queued',
         error: null,
-        attempts: { increment: 1 },
       },
     });
+    await enqueuePublishTarget(targetId);
   } else if (parsed.data.action === 'cancel') {
     await prisma.postTarget.update({
       where: { id: targetId },
-      data: { status: 'draft' },
+      data: { status: 'draft', currentStep: null },
     });
   } else {
     await prisma.postTarget.update({

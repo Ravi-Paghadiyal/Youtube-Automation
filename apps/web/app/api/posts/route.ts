@@ -2,16 +2,21 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@autopost/db';
 import { z } from 'zod';
 import { auth } from '@/auth';
+import { logger } from '@/lib/logger';
+import { enqueuePublishTarget } from '@/lib/queue';
+import { assertQuotaAvailable } from '@/lib/quota';
 
 const targetSchema = z.object({
   accountId: z.string().min(1),
   platform: z.enum(['youtube', 'instagram']),
   scheduledAtUtc: z.string().datetime(),
   status: z.enum(['draft', 'scheduled', 'uploading', 'processing', 'published', 'failed']),
+  publishNow: z.boolean().default(true),
   audioMode: z.enum(['original', 'mix', 'ig_library']).default('original'),
   musicTrackId: z.string().optional(),
   ytTitle: z.string().max(100).optional(),
   ytDescription: z.string().optional(),
+  ytTags: z.array(z.string()).optional(),
   ytPrivacy: z.enum(['private', 'unlisted', 'public']).optional(),
   ytMadeForKids: z.boolean().optional(),
   ytSyntheticMedia: z.boolean().optional(),
@@ -42,6 +47,55 @@ export async function POST(request: Request) {
     );
   }
 
+  const accountIds = parsed.data.targets.map((t) => t.accountId);
+  const accounts = await prisma.socialAccount.findMany({
+    where: { id: { in: accountIds }, userId: session.user.id },
+  });
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
+  if (accounts.length !== new Set(accountIds).size) {
+    return NextResponse.json(
+      { error: 'One or more target accounts were not found.' },
+      { status: 400 }
+    );
+  }
+
+  // Enforce music license guard per platform
+  const trackIds = parsed.data.targets
+    .map((t) => t.musicTrackId)
+    .filter((id): id is string => Boolean(id));
+  if (trackIds.length > 0) {
+    const tracks = await prisma.musicTrack.findMany({
+      where: { id: { in: trackIds } },
+    });
+    const trackById = new Map(tracks.map((t) => [t.id, t]));
+    for (const target of parsed.data.targets) {
+      if (!target.musicTrackId) continue;
+      const track = trackById.get(target.musicTrackId);
+      if (!track || !track.allowedPlatforms.includes(target.platform)) {
+        return NextResponse.json(
+          {
+            error: `License guard blocked track "${track?.title ?? target.musicTrackId}" for ${target.platform}.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+  }
+
+  // Check daily platform quota before creating/queuing
+  const ytCount = parsed.data.targets.filter((t) => t.platform === 'youtube').length;
+  const igExternalIds = parsed.data.targets
+    .filter((t) => t.platform === 'instagram')
+    .map((t) => accountById.get(t.accountId)!.externalId);
+
+  const quotaCheck = await assertQuotaAvailable({
+    youtubeTargetCount: ytCount,
+    instagramExternalIds: igExternalIds,
+  });
+  if (!quotaCheck.ok) {
+    return NextResponse.json({ error: quotaCheck.reason }, { status: 429 });
+  }
+
   const post = await prisma.post.create({
     data: {
       mediaId: parsed.data.mediaId,
@@ -54,12 +108,14 @@ export async function POST(request: Request) {
           accountId: t.accountId,
           platform: t.platform,
           scheduledAt: new Date(t.scheduledAtUtc),
-          status: t.status,
+          status: t.publishNow ? 'uploading' : t.status,
+          currentStep: t.publishNow ? 'queued' : null,
           audioMode: t.audioMode,
           musicTrackId: t.musicTrackId ?? null,
           optionsJson: {
             ytTitle: t.ytTitle,
             ytDescription: t.ytDescription,
+            ytTags: t.ytTags,
             ytPrivacy: t.ytPrivacy,
             ytMadeForKids: t.ytMadeForKids,
             ytSyntheticMedia: t.ytSyntheticMedia,
@@ -71,6 +127,24 @@ export async function POST(request: Request) {
     },
     include: { targets: true },
   });
+
+  // Enqueue immediate publish targets onto BullMQ
+  for (let i = 0; i < post.targets.length; i += 1) {
+    const dbTarget = post.targets[i];
+    const reqTarget = parsed.data.targets[i];
+    if (reqTarget?.publishNow) {
+      try {
+        await enqueuePublishTarget(dbTarget.id);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to enqueue publish job';
+        logger.error({ targetId: dbTarget.id, err: msg }, 'Enqueue failed');
+        await prisma.postTarget.update({
+          where: { id: dbTarget.id },
+          data: { status: 'failed', error: `Queue error: ${msg}` },
+        });
+      }
+    }
+  }
 
   return NextResponse.json({ id: post.id });
 }

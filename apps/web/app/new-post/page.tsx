@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertTriangle, Check, Clock, Music2, Send } from 'lucide-react';
 import { useAppState } from '@/components/app-state';
@@ -74,8 +75,9 @@ function ComposerInner() {
 
   const [scheduleMode, setScheduleMode] = React.useState<
     'now' | 'custom' | 'next_slot'
-  >('next_slot');
+  >('now');
   const [customIst, setCustomIst] = React.useState('2026-12-22T19:30');
+  const [submitting, setSubmitting] = React.useState(false);
 
   // Sync prefilled copy when user switches video
   const handleSelectMedia = (id: string) => {
@@ -158,41 +160,53 @@ function ComposerInner() {
         ? `\n\n${ytTrack.attributionText}`
         : '';
 
-    await createPost({
-      mediaId: selectedMedia.id,
-      title: selectedMedia.title,
-      caption: igCaption,
-      hashtags: igHashtags.split(/\s+/).filter(Boolean),
-      targets: selectedAccounts.map((acc) => ({
-        accountId: acc.id,
-        platform: acc.platform,
-        scheduledAtUtc,
-        status: scheduleMode === 'now' ? 'uploading' : 'scheduled',
-        audioMode: acc.platform === 'youtube' ? ytAudioMode : igAudioMode,
-        musicTrackId:
-          acc.platform === 'youtube'
-            ? ytAudioMode === 'mix'
-              ? ytTrackId
-              : undefined
-            : igAudioMode !== 'original'
-              ? igTrackId
-              : undefined,
-        ...(acc.platform === 'youtube'
-          ? {
-              ytTitle: ytTitle.slice(0, YOUTUBE_TITLE_MAX),
-              ytDescription: `${ytDescription}${creditLine}`,
-              ytPrivacy,
-              ytMadeForKids,
-              ytSyntheticMedia: ytSynthetic,
-            }
-          : {
-              igCaption: igCaption.slice(0, INSTAGRAM_CAPTION_MAX),
-              igShareToFeed,
-            }),
-      })),
-    });
+    setSubmitting(true);
+    try {
+      const ok = await createPost({
+        mediaId: selectedMedia.id,
+        title: selectedMedia.title,
+        caption: igCaption,
+        hashtags: igHashtags.split(/\s+/).filter(Boolean),
+        targets: selectedAccounts.map((acc) => ({
+          accountId: acc.id,
+          platform: acc.platform,
+          scheduledAtUtc,
+          status: scheduleMode === 'now' ? 'uploading' : 'scheduled',
+          publishNow: scheduleMode === 'now',
+          audioMode: acc.platform === 'youtube' ? ytAudioMode : igAudioMode,
+          musicTrackId:
+            acc.platform === 'youtube'
+              ? ytAudioMode === 'mix'
+                ? ytTrackId
+                : undefined
+              : igAudioMode !== 'original'
+                ? igTrackId
+                : undefined,
+          ...(acc.platform === 'youtube'
+            ? {
+                ytTitle: ytTitle.slice(0, YOUTUBE_TITLE_MAX),
+                ytDescription: `${ytDescription}${creditLine}`,
+                ytTags: ytTags
+                  .split(',')
+                  .map((t) => t.trim())
+                  .filter(Boolean),
+                ytPrivacy,
+                ytMadeForKids,
+                ytSyntheticMedia: ytSynthetic,
+              }
+            : {
+                igCaption: igCaption.slice(0, INSTAGRAM_CAPTION_MAX),
+                igShareToFeed,
+              }),
+        })),
+      });
 
-    router.push('/posts');
+      if (ok) {
+        router.push('/posts');
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -211,10 +225,18 @@ function ComposerInner() {
           type="submit"
           variant="primary"
           size="lg"
-          disabled={Boolean(ytTrackBlocked || igTrackBlocked || ytQuotaExceeded)}
+          disabled={
+            submitting ||
+            !selectedMedia ||
+            Boolean(ytTrackBlocked || igTrackBlocked || ytQuotaExceeded)
+          }
         >
           <Send className="h-4 w-4" aria-hidden="true" />
-          {scheduleMode === 'now' ? 'Post now' : 'Schedule post'}
+          {submitting
+            ? 'Queuing...'
+            : scheduleMode === 'now'
+              ? 'Post now'
+              : 'Schedule post'}
         </Button>
       </div>
 
@@ -227,22 +249,34 @@ function ComposerInner() {
               <Badge className="bg-[#FFF6E5] font-mono">9:16 Reels / Shorts</Badge>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div>
-                <Label htmlFor="video-select" className="mb-1.5">
-                  Media asset
-                </Label>
-                <Select
-                  id="video-select"
-                  value={selectedMediaId}
-                  onChange={(e) => handleSelectMedia(e.target.value)}
-                >
-                  {media.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.title} ({m.durationSec}s · {m.source})
-                    </option>
-                  ))}
-                </Select>
-              </div>
+              {media.length === 0 ? (
+                <div className="nb-card-sm space-y-3 bg-[#FFF6E5] p-3.5 text-sm">
+                  <p className="font-bold">No videos in library yet.</p>
+                  <Link
+                    href="/library"
+                    className="nb-btn inline-flex min-h-[44px] items-center gap-2 bg-[#FFD23F] px-3 py-1.5 text-xs font-bold"
+                  >
+                    Upload video in Library
+                  </Link>
+                </div>
+              ) : (
+                <div>
+                  <Label htmlFor="video-select" className="mb-1.5">
+                    Media asset
+                  </Label>
+                  <Select
+                    id="video-select"
+                    value={selectedMediaId}
+                    onChange={(e) => handleSelectMedia(e.target.value)}
+                  >
+                    {media.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.title} ({m.durationSec}s · {m.source})
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
 
               {selectedMedia && (
                 <div className="nb-card-sm flex items-center gap-4 bg-[#FFF6E5] p-3">

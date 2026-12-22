@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@autopost/db": "*",
+    "@autopost/storage": "*",
     "bullmq": "^5.66.0",
     "dotenv": "^16.4.7",
     "googleapis": "^144.0.0",
