@@ -1,0 +1,650 @@
+'use client';
+
+import * as React from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { AlertTriangle, Check, Clock, Music2, Send } from 'lucide-react';
+import { useAppState } from '@/components/app-state';
+import { Badge, HealthBadge, PlatformBadge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Input, Label, Select, Textarea } from '@/components/ui/input';
+import {
+  INSTAGRAM_CAPTION_MAX,
+  isTrackAllowedOnPlatform,
+  istInputToUtcIso,
+  YOUTUBE_DAILY_UPLOADS_MAX,
+  YOUTUBE_TITLE_MAX,
+  YOUTUBE_UNITS_PER_UPLOAD,
+} from '@/lib/format';
+import type { AudioMode } from '@/lib/types';
+
+function ComposerInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { accounts, media, music, createPost, showNotice } = useAppState();
+
+  const initialMediaId = searchParams.get('mediaId');
+  const [selectedMediaId, setSelectedMediaId] = React.useState<string>(
+    initialMediaId && media.some((m) => m.id === initialMediaId)
+      ? initialMediaId
+      : media[0]?.id ?? ''
+  );
+
+  const selectedMedia =
+    media.find((m) => m.id === selectedMediaId) ?? media[0];
+
+  const [selectedAccountIds, setSelectedAccountIds] = React.useState<string[]>([
+    'acc-yt-main',
+    'acc-ig-main',
+  ]);
+
+  const [ytTitle, setYtTitle] = React.useState(
+    selectedMedia?.suggestedCopy.ytTitle ?? ''
+  );
+  const [ytDescription, setYtDescription] = React.useState(
+    selectedMedia?.suggestedCopy.ytDescription ?? ''
+  );
+  const [ytTags, setYtTags] = React.useState(
+    selectedMedia?.suggestedCopy.ytTags.join(', ') ?? ''
+  );
+  const [ytPrivacy, setYtPrivacy] = React.useState<'private' | 'unlisted' | 'public'>('private');
+  const [ytMadeForKids, setYtMadeForKids] = React.useState(false);
+  const [ytSynthetic, setYtSynthetic] = React.useState(true);
+
+  const [igCaption, setIgCaption] = React.useState(
+    selectedMedia?.suggestedCopy.igCaption ?? ''
+  );
+  const [igHashtags, setIgHashtags] = React.useState(
+    selectedMedia?.suggestedCopy.igHashtags.join(' ') ?? ''
+  );
+  const [igCoverFrame, setIgCoverFrame] = React.useState('00:02');
+  const [igShareToFeed, setIgShareToFeed] = React.useState(true);
+
+  const [ytAudioMode, setYtAudioMode] = React.useState<AudioMode>('original');
+  const [ytTrackId, setYtTrackId] = React.useState<string>('trk-01');
+  const [igAudioMode, setIgAudioMode] = React.useState<AudioMode>('ig_library');
+  const [igTrackId, setIgTrackId] = React.useState<string>('trk-06');
+
+  const [scheduleMode, setScheduleMode] = React.useState<
+    'now' | 'custom' | 'next_slot'
+  >('next_slot');
+  const [customIst, setCustomIst] = React.useState('2026-12-22T19:30');
+
+  // Sync prefilled copy when user switches video
+  const handleSelectMedia = (id: string) => {
+    setSelectedMediaId(id);
+    const asset = media.find((m) => m.id === id);
+    if (!asset) return;
+    setYtTitle(asset.suggestedCopy.ytTitle);
+    setYtDescription(asset.suggestedCopy.ytDescription);
+    setYtTags(asset.suggestedCopy.ytTags.join(', '));
+    setIgCaption(asset.suggestedCopy.igCaption);
+    setIgHashtags(asset.suggestedCopy.igHashtags.join(' '));
+  };
+
+  const toggleAccount = (accountId: string) => {
+    setSelectedAccountIds((prev) =>
+      prev.includes(accountId)
+        ? prev.filter((id) => id !== accountId)
+        : [...prev, accountId]
+    );
+  };
+
+  const selectedAccounts = accounts.filter((a) =>
+    selectedAccountIds.includes(a.id)
+  );
+  const hasYouTube = selectedAccounts.some((a) => a.platform === 'youtube');
+  const hasInstagram = selectedAccounts.some((a) => a.platform === 'instagram');
+
+  const ytTrack = music.find((t) => t.id === ytTrackId);
+  const igTrack = music.find((t) => t.id === igTrackId);
+
+  const ytTrackBlocked =
+    hasYouTube &&
+    ytAudioMode === 'mix' &&
+    ytTrack &&
+    !isTrackAllowedOnPlatform(ytTrack, 'youtube');
+  const igTrackBlocked =
+    hasInstagram &&
+    igAudioMode !== 'original' &&
+    igTrack &&
+    !isTrackAllowedOnPlatform(igTrack, 'instagram');
+
+  const ytSelectedCount = selectedAccounts.filter(
+    (a) => a.platform === 'youtube'
+  ).length;
+  const ytPrimary = accounts.find((a) => a.platform === 'youtube');
+  const ytUploadsUsed = Math.round(
+    (ytPrimary?.dailyQuotaUsed ?? 0) / YOUTUBE_UNITS_PER_UPLOAD
+  );
+  const ytQuotaExceeded =
+    ytUploadsUsed + ytSelectedCount > YOUTUBE_DAILY_UPLOADS_MAX;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedMedia) return;
+    if (selectedAccounts.length === 0) {
+      showNotice('Select at least one YouTube or Instagram account.');
+      return;
+    }
+    if (ytTrackBlocked || igTrackBlocked) {
+      showNotice('Blocked by license guard: choose a track cleared for the target platform.');
+      return;
+    }
+    if (ytQuotaExceeded) {
+      showNotice('YouTube daily quota limit (6 uploads/day) exceeded.');
+      return;
+    }
+
+    const scheduledAtUtc =
+      scheduleMode === 'now'
+        ? new Date().toISOString()
+        : scheduleMode === 'next_slot'
+          ? istInputToUtcIso('2026-12-22T19:30')
+          : istInputToUtcIso(customIst);
+
+    const creditLine =
+      ytAudioMode === 'mix' && ytTrack?.attributionText
+        ? `\n\n${ytTrack.attributionText}`
+        : '';
+
+    createPost({
+      mediaId: selectedMedia.id,
+      title: selectedMedia.title,
+      caption: igCaption,
+      hashtags: igHashtags.split(/\s+/).filter(Boolean),
+      targets: selectedAccounts.map((acc) => ({
+        accountId: acc.id,
+        platform: acc.platform,
+        scheduledAtUtc,
+        status: scheduleMode === 'now' ? 'uploading' : 'scheduled',
+        audioMode: acc.platform === 'youtube' ? ytAudioMode : igAudioMode,
+        musicTrackId:
+          acc.platform === 'youtube'
+            ? ytAudioMode === 'mix'
+              ? ytTrackId
+              : undefined
+            : igAudioMode !== 'original'
+              ? igTrackId
+              : undefined,
+        ...(acc.platform === 'youtube'
+          ? {
+              ytTitle: ytTitle.slice(0, YOUTUBE_TITLE_MAX),
+              ytDescription: `${ytDescription}${creditLine}`,
+              ytPrivacy,
+              ytMadeForKids,
+              ytSyntheticMedia: ytSynthetic,
+            }
+          : {
+              igCaption: igCaption.slice(0, INSTAGRAM_CAPTION_MAX),
+              igShareToFeed,
+            }),
+      })),
+    });
+
+    router.push('/posts');
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl font-bold sm:text-4xl">
+            New post
+          </h1>
+          <p className="mt-1 text-sm font-medium text-[#111111]/80">
+            Pick a reel, customize copy & music per platform, and schedule in IST.
+          </p>
+        </div>
+
+        <Button
+          type="submit"
+          variant="primary"
+          size="lg"
+          disabled={Boolean(ytTrackBlocked || igTrackBlocked || ytQuotaExceeded)}
+        >
+          <Send className="h-4 w-4" aria-hidden="true" />
+          {scheduleMode === 'now' ? 'Post now' : 'Schedule post'}
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+        {/* Left: Video + Accounts + Scheduling */}
+        <div className="space-y-6 xl:col-span-5">
+          <Card>
+            <CardHeader>
+              <CardTitle>1. Pick video</CardTitle>
+              <Badge className="bg-[#FFF6E5] font-mono">9:16 Reels / Shorts</Badge>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div>
+                <Label htmlFor="video-select" className="mb-1.5">
+                  Media asset
+                </Label>
+                <Select
+                  id="video-select"
+                  value={selectedMediaId}
+                  onChange={(e) => handleSelectMedia(e.target.value)}
+                >
+                  {media.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.title} ({m.durationSec}s · {m.source})
+                    </option>
+                  ))}
+                </Select>
+              </div>
+
+              {selectedMedia && (
+                <div className="nb-card-sm flex items-center gap-4 bg-[#FFF6E5] p-3">
+                  <div
+                    className="flex h-24 w-14 shrink-0 items-end border-[2px] border-[#111111] rounded-[6px] p-1.5 font-mono text-[10px] font-bold"
+                    style={{ backgroundColor: selectedMedia.posterBg }}
+                  >
+                    {selectedMedia.durationSec}s
+                  </div>
+                  <div className="min-w-0 space-y-1 text-xs">
+                    <p className="font-display text-sm font-bold">
+                      {selectedMedia.title}
+                    </p>
+                    <p className="font-medium">{selectedMedia.hookLine}</p>
+                    <p className="font-mono font-bold">
+                      {selectedMedia.width}×{selectedMedia.height} ·{' '}
+                      {selectedMedia.sizeMb.toFixed(1)} MB
+                    </p>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div>
+                <CardTitle>2. Target accounts</CardTitle>
+                <CardDescription>
+                  YouTube quota shared ({ytUploadsUsed}/{YOUTUBE_DAILY_UPLOADS_MAX} used today).
+                </CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {accounts.map((acc) => {
+                const checked = selectedAccountIds.includes(acc.id);
+                return (
+                  <label
+                    key={acc.id}
+                    className={`nb-card-sm flex min-h-[52px] cursor-pointer items-center justify-between gap-3 p-3 ${
+                      checked ? 'bg-[#FFD23F]/45' : 'bg-white'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleAccount(acc.id)}
+                        className="h-5 w-5 accent-[#111111]"
+                      />
+                      <span>
+                        <span className="block font-display text-sm font-bold">
+                          {acc.name}
+                        </span>
+                        <span className="font-mono text-xs font-bold text-[#111111]/75">
+                          {acc.handle}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <PlatformBadge platform={acc.platform} />
+                      <HealthBadge health={acc.status} />
+                    </span>
+                  </label>
+                );
+              })}
+
+              {ytQuotaExceeded && (
+                <div className="nb-chip flex items-center gap-2 bg-[#FF6B6B] p-2.5 text-xs font-bold">
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  Refused: adding {ytSelectedCount} YouTube uploads exceeds the 6/day project quota.
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>3. Schedule (IST)</CardTitle>
+              <Badge className="bg-[#7CC4FF]">
+                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                Asia/Kolkata
+              </Badge>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {(
+                  [
+                    ['now', 'Post now'],
+                    ['next_slot', 'Next slot 19:30'],
+                    ['custom', 'Pick date & time'],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <Button
+                    key={mode}
+                    variant={scheduleMode === mode ? 'primary' : 'secondary'}
+                    size="sm"
+                    onClick={() => setScheduleMode(mode)}
+                  >
+                    {scheduleMode === mode && (
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    {label}
+                  </Button>
+                ))}
+              </div>
+
+              {scheduleMode === 'custom' && (
+                <div>
+                  <Label htmlFor="schedule-ist" className="mb-1.5">
+                    Publish time (IST)
+                  </Label>
+                  <Input
+                    id="schedule-ist"
+                    type="datetime-local"
+                    value={customIst}
+                    onChange={(e) => setCustomIst(e.target.value)}
+                    className="font-mono"
+                  />
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Right: Platform Fields + Audio */}
+        <div className="space-y-6 xl:col-span-7">
+          {hasYouTube && (
+            <Card>
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <PlatformBadge platform="youtube" />
+                  <CardTitle>YouTube Shorts options</CardTitle>
+                </div>
+                <span className="font-mono text-xs font-bold">
+                  {ytTitle.length}/{YOUTUBE_TITLE_MAX}
+                </span>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <Label htmlFor="yt-title" className="mb-1.5">
+                    Title (max {YOUTUBE_TITLE_MAX} chars)
+                  </Label>
+                  <Input
+                    id="yt-title"
+                    maxLength={YOUTUBE_TITLE_MAX}
+                    value={ytTitle}
+                    onChange={(e) => setYtTitle(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div>
+                  <Label htmlFor="yt-desc" className="mb-1.5">
+                    Description
+                  </Label>
+                  <Textarea
+                    id="yt-desc"
+                    rows={3}
+                    value={ytDescription}
+                    onChange={(e) => setYtDescription(e.target.value)}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor="yt-tags" className="mb-1.5">
+                      Tags (comma separated)
+                    </Label>
+                    <Input
+                      id="yt-tags"
+                      value={ytTags}
+                      onChange={(e) => setYtTags(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="yt-privacy" className="mb-1.5">
+                      Privacy status
+                    </Label>
+                    <Select
+                      id="yt-privacy"
+                      value={ytPrivacy}
+                      onChange={(e) =>
+                        setYtPrivacy(
+                          e.target.value as 'private' | 'unlisted' | 'public'
+                        )
+                      }
+                    >
+                      <option value="private">Private (pre-audit safe)</option>
+                      <option value="unlisted">Unlisted</option>
+                      <option value="public">Public (requires YT audit)</option>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-6 pt-1 text-sm font-bold">
+                  <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={ytMadeForKids}
+                      onChange={(e) => setYtMadeForKids(e.target.checked)}
+                      className="h-5 w-5 accent-[#111111]"
+                    />
+                    Made for kids
+                  </label>
+                  <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={ytSynthetic}
+                      onChange={(e) => setYtSynthetic(e.target.checked)}
+                      className="h-5 w-5 accent-[#111111]"
+                    />
+                    Altered / synthetic content label
+                  </label>
+                </div>
+
+                {/* YouTube Music Mixing */}
+                <div className="nb-card-sm space-y-3 bg-[#FFF6E5] p-3.5">
+                  <div className="flex items-center gap-2 font-display text-sm font-bold">
+                    <Music2 className="h-4 w-4" aria-hidden="true" />
+                    YouTube Audio
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <Label htmlFor="yt-audio-mode" className="mb-1">
+                        Mode
+                      </Label>
+                      <Select
+                        id="yt-audio-mode"
+                        value={ytAudioMode}
+                        onChange={(e) =>
+                          setYtAudioMode(e.target.value as AudioMode)
+                        }
+                      >
+                        <option value="original">Keep video audio</option>
+                        <option value="mix">Mix a library track (ffmpeg)</option>
+                      </Select>
+                    </div>
+                    {ytAudioMode === 'mix' && (
+                      <div>
+                        <Label htmlFor="yt-track" className="mb-1">
+                          Library track
+                        </Label>
+                        <Select
+                          id="yt-track"
+                          value={ytTrackId}
+                          onChange={(e) => setYtTrackId(e.target.value)}
+                        >
+                          {music.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.title} ({t.source})
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                    )}
+                  </div>
+                  {ytTrackBlocked && (
+                    <p className="nb-chip bg-[#FF6B6B] px-2.5 py-1.5 text-xs font-bold">
+                      License guard: &ldquo;{ytTrack?.title}&rdquo; is not cleared for YouTube.
+                    </p>
+                  )}
+                  {ytAudioMode === 'mix' &&
+                    !ytTrackBlocked &&
+                    ytTrack?.attributionText && (
+                      <p className="nb-chip bg-[#8BE28B] px-2.5 py-1.5 text-xs font-bold">
+                        CC BY credit auto-appended: {ytTrack.attributionText}
+                      </p>
+                    )}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {hasInstagram && (
+            <Card>
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <PlatformBadge platform="instagram" />
+                  <CardTitle>Instagram Reels options</CardTitle>
+                </div>
+                <span className="font-mono text-xs font-bold">
+                  {igCaption.length}/{INSTAGRAM_CAPTION_MAX}
+                </span>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <Label htmlFor="ig-caption" className="mb-1.5">
+                    Caption (max {INSTAGRAM_CAPTION_MAX} chars)
+                  </Label>
+                  <Textarea
+                    id="ig-caption"
+                    rows={3}
+                    maxLength={INSTAGRAM_CAPTION_MAX}
+                    value={igCaption}
+                    onChange={(e) => setIgCaption(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor="ig-hashtags" className="mb-1.5">
+                      Hashtags
+                    </Label>
+                    <Input
+                      id="ig-hashtags"
+                      value={igHashtags}
+                      onChange={(e) => setIgHashtags(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="ig-cover" className="mb-1.5">
+                      Cover frame offset
+                    </Label>
+                    <Select
+                      id="ig-cover"
+                      value={igCoverFrame}
+                      onChange={(e) => setIgCoverFrame(e.target.value)}
+                    >
+                      <option value="00:00">00:00 (Opening hook)</option>
+                      <option value="00:02">00:02 (2 sec mark)</option>
+                      <option value="00:05">00:05 (5 sec mark)</option>
+                    </Select>
+                  </div>
+                </div>
+
+                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-bold">
+                  <input
+                    type="checkbox"
+                    checked={igShareToFeed}
+                    onChange={(e) => setIgShareToFeed(e.target.checked)}
+                    className="h-5 w-5 accent-[#111111]"
+                  />
+                  Share Reel to main profile grid
+                </label>
+
+                {/* Instagram Audio */}
+                <div className="nb-card-sm space-y-3 bg-[#FFF6E5] p-3.5">
+                  <div className="flex items-center gap-2 font-display text-sm font-bold">
+                    <Music2 className="h-4 w-4" aria-hidden="true" />
+                    Instagram Audio
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <Label htmlFor="ig-audio-mode" className="mb-1">
+                        Mode
+                      </Label>
+                      <Select
+                        id="ig-audio-mode"
+                        value={igAudioMode}
+                        onChange={(e) =>
+                          setIgAudioMode(e.target.value as AudioMode)
+                        }
+                      >
+                        <option value="original">Keep video audio</option>
+                        <option value="mix">Mix a library track (ffmpeg)</option>
+                        <option value="ig_library">
+                          Attach Instagram Audio API track
+                        </option>
+                      </Select>
+                    </div>
+                    {igAudioMode !== 'original' && (
+                      <div>
+                        <Label htmlFor="ig-track" className="mb-1">
+                          Track
+                        </Label>
+                        <Select
+                          id="ig-track"
+                          value={igTrackId}
+                          onChange={(e) => setIgTrackId(e.target.value)}
+                        >
+                          {music.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.title} ({t.source})
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                    )}
+                  </div>
+                  {igTrackBlocked && (
+                    <p className="nb-chip bg-[#FF6B6B] px-2.5 py-1.5 text-xs font-bold">
+                      License guard: &ldquo;{igTrack?.title}&rdquo; is not cleared for Instagram.
+                    </p>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+    </form>
+  );
+}
+
+export default function NewPostPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="nb-card p-6 font-display text-lg font-bold">
+          Loading composer...
+        </div>
+      }
+    >
+      <ComposerInner />
+    </React.Suspense>
+  );
+}
