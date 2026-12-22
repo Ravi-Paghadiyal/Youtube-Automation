@@ -83,6 +83,12 @@ describe('Dashboard UI', () => {
       screen.getByText(/Suggested next slot: today 19:30/i)
     ).toBeInTheDocument();
 
+    const metricsSection = screen.getByLabelText('Key metrics');
+    expect(metricsSection.querySelector('.bg-\\[\\#7CC4FF\\]')).toBeInTheDocument();
+    expect(metricsSection.querySelector('.bg-\\[\\#8BE28B\\]')).toBeInTheDocument();
+    expect(metricsSection.querySelector('.bg-\\[\\#FF6B6B\\]')).toBeInTheDocument();
+    expect(metricsSection.querySelector('.bg-\\[\\#FFD23F\\]')).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: /Import from kit/i }));
     expect(screen.getByText(/from origin-paper-kit/i)).toBeInTheDocument();
   });

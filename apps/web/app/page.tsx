@@ -147,7 +147,7 @@ export default function DashboardPage() {
           </p>
         </Card>
 
-        <Card className="bg-white">
+        <Card className="bg-[#FFD23F]">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs font-bold uppercase tracking-wide">

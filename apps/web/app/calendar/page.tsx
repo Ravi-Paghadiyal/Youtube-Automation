@@ -98,25 +98,33 @@ export default function CalendarPage() {
         </div>
       </div>
 
-      <Card className="nb-calendar overflow-x-auto">
-        <CardContent className="min-w-[680px]">
-          <FullCalendar
-            plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
-            initialView="dayGridMonth"
-            initialDate="2026-12-22"
-            timeZone="Asia/Kolkata"
-            headerToolbar={{
-              left: 'prev,next today',
-              center: 'title',
-              right: 'dayGridMonth,timeGridWeek',
-            }}
-            events={events}
-            editable
-            eventDrop={handleEventDrop}
-            eventClick={handleEventClick}
-            height="auto"
-          />
-        </CardContent>
+      <Card className="nb-calendar overflow-hidden">
+        <div className="overflow-x-auto md:overflow-x-visible">
+          <CardContent className="min-w-[640px] md:min-w-0">
+            <FullCalendar
+              plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
+              initialView="dayGridMonth"
+              initialDate="2026-12-22"
+              timeZone="Asia/Kolkata"
+              headerToolbar={{
+                left: 'prev,next today',
+                center: 'title',
+                right: 'dayGridMonth,timeGridWeek',
+              }}
+              buttonText={{
+                today: 'Today',
+                month: 'Month',
+                week: 'Week',
+              }}
+              dayMaxEvents={3}
+              events={events}
+              editable
+              eventDrop={handleEventDrop}
+              eventClick={handleEventClick}
+              height="auto"
+            />
+          </CardContent>
+        </div>
       </Card>
 
       <Dialog

@@ -114,7 +114,14 @@ export default function AnalyticsPage() {
                     fontWeight: 700,
                   }}
                 />
-                <Legend wrapperStyle={{ fontWeight: 700 }} />
+                <Legend
+                  iconType="square"
+                  iconSize={14}
+                  wrapperStyle={{ color: '#111111', fontWeight: 700, paddingTop: '8px' }}
+                  formatter={(value) => (
+                    <span className="font-bold text-[#111111]">{value}</span>
+                  )}
+                />
                 <Bar
                   dataKey="youtubeViews"
                   name="YouTube Views"
