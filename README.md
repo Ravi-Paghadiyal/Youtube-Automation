@@ -12,7 +12,7 @@ Docker Compose · GitHub Actions · YouTube Data API v3 · Instagram Graph API
 ## Progress
 - [ ] Phase 0: Spike + paperwork (one reel posted to each platform by script)
 - [x] Phase 1: UI first (every screen in neo-brutalism style with sample data, CI)
-- [ ] Phase 2: Database + Accounts (Postgres, login, connect YouTube and Instagram accounts)
+- [x] Phase 2: Database + Accounts (Postgres, login, connect YouTube and Instagram accounts)
 - [ ] Phase 3: Library + Post now (+ submit the YouTube audit)
 - [ ] Phase 4: Scheduler (calendar, retries, quota meter, alerts)
 - [ ] Phase 5: Deploy (VPS, auto-deploy from GitHub)
