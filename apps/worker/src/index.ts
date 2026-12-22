@@ -1,4 +1,6 @@
-import 'dotenv/config';
+import { config as loadEnv } from 'dotenv';
+// The single .env file lives at the repo root (apps/worker/src -> ../../../.env).
+loadEnv({ path: new URL('../../../.env', import.meta.url) });
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { logger } from './logger.js';
