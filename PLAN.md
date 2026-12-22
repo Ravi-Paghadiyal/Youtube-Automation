@@ -15,7 +15,8 @@ anything marked *verify* before building on it.
 
 1. **YouTube audit.** Videos uploaded with `videos.insert` from an unverified Google Cloud project (created after
    28 July 2020) are locked to **private**. To post public videos, the project must pass YouTube's API compliance
-   audit (YouTube API Services audit form). Submit it in week 1. Until approved, YouTube can only be tested with
+   audit (YouTube API Services audit form). Submit it in Phase 3, when the dashboard can upload and you can record a
+   short demo; have the domain and privacy policy ready before then. Until approved, YouTube can only be tested with
    private uploads.
 2. **Instagram account type and login path.** The API posts only to **Professional** accounts (Business or Creator).
    There are two login paths, and the choice matters for music (section 7):
@@ -218,27 +219,37 @@ than the exact minute.
 ## 10. Build phases (one at a time)
 
 **Phase 0: Spike + paperwork (week 1)**
-- Buy a domain; put a simple homepage + privacy policy + terms page on it (Cloudflare Pages or GitHub Pages).
-  Google's OAuth verification, the YouTube audit and the Meta app all ask for these URLs.
-- Google Cloud project, enable YouTube Data API v3, OAuth consent screen, OAuth client. Submit the YouTube audit form.
+- Google Cloud project, enable YouTube Data API v3, OAuth consent screen, OAuth client.
 - Meta developer app with the Instagram use case; switch the Instagram account to Professional if needed.
 - Two plain scripts: upload one reel to YouTube (private), publish one reel to Instagram.
-- Done when: both scripts post a real reel; YouTube audit submitted.
+- In parallel (needed before Phase 3): buy a domain; put a simple homepage + privacy policy + terms page on it
+  (Cloudflare Pages or GitHub Pages). Google's OAuth verification, the YouTube audit and the Meta app all ask for these URLs.
+- Done when: both scripts post a real reel (YouTube as private).
+- Run the scripts with `npx tsx "scripts/spike/<script>.ts" --file "<video>"`, not `npm run <script> -- ...`:
+  in PowerShell, `npm` is a `.ps1` script and PowerShell drops the `--`.
 
-**Phase 1: Skeleton**
-- Monorepo (npm workspaces): `apps/web` (Next.js), `apps/worker`, `packages/db` (Prisma), `scripts/` (kit push CLI),
-  Docker Compose for local Postgres + Redis.
-- Private GitHub repo, `.gitignore`, `.env.example`, README; GitHub Actions CI on every push (lint, typecheck, tests).
-- Admin login, empty dashboard layout (sidebar: Dashboard, Calendar, Library, Accounts, Settings).
-- Done when: `docker compose up` + `npm run dev` shows the logged-in dashboard, and CI is green on GitHub.
+**Phase 1: UI first (neo-brutalism, sample data)**
+- Monorepo (npm workspaces): `apps/web` (Next.js), `apps/worker` (empty for now), `scripts/` (kept from Phase 0).
+- Design system from section 13: Tailwind theme tokens + shadcn/ui restyled neo-brutalist (or the MIT-licensed
+  neobrutalism.dev components, which are built on shadcn/ui).
+- Every screen, clickable, with sample data from `apps/web/mock/*.ts` (no database, no Docker yet):
+  Dashboard, Calendar (week/month, drag to reschedule), Library (9:16 video grid), New post (composer),
+  Posts list, Accounts, Music library, Analytics (heatmap + charts), Settings. Works at phone width.
+- GitHub Actions CI on every push (lint, typecheck, tests).
+- Done when: `npm run dev` shows every screen in the neo-brutalism style, matching the design reference, and CI is green.
 
-**Phase 2: Accounts**
+**Phase 2: Database + Accounts**
+- `packages/db` (Prisma) + Docker Compose for local Postgres + Redis; admin login (Auth.js); swap the sample data for
+  real queries screen by screen.
 - OAuth connect for YouTube channels and Instagram accounts; encrypted token storage; token health; refresh job.
 - Done when: two accounts of each platform are connected and listed with expiry dates.
 
 **Phase 3: Library + Post now**
 - Upload to R2, media list with preview; composer; immediate publish to selected accounts; status per target.
-- Done when: one video goes to a YouTube channel and an Instagram account from the dashboard, both links shown.
+- Submit the YouTube audit form: a short screen recording of uploading from the dashboard, plus the homepage,
+  privacy policy and terms URLs.
+- Done when: one video goes to a YouTube channel and an Instagram account from the dashboard, both links shown, and
+  the YouTube audit is submitted.
 
 **Phase 4: Scheduler**
 - Delayed jobs, YouTube `publishAt`, Instagram timed publish, retries, quota meter, calendar and list views,
@@ -341,6 +352,28 @@ pino (logs), Vitest (tests).
   time and stop at its "Done when" check. Progress is ticked in `README.md`.
 - For each phase: ask for that phase → review the agent's plan before it codes → run it locally → check "Done when"
   → commit → push → open a pull request.
+
+## 13. UI design: neo-brutalism
+
+Design reference (two screens, clickable): https://claude.ai/artifact/LRT9nh4jxfGNXZv7G3uW94 (Dashboard, New post).
+
+| Token | Value |
+|---|---|
+| Page background | cream `#FFF6E5`; cards white `#FFFFFF` |
+| Ink (text, borders, shadows) | `#111111` |
+| Borders | 3 px solid ink on every card, button, input, chip (2 px on small chips) |
+| Shadows | hard offset, no blur: cards `6px 6px 0 #111`, buttons `4px 4px 0 #111` |
+| Radius | 8–10 px (cards, buttons), 6 px (chips), pill for filter buttons |
+| Accents | yellow `#FFD23F` (primary / active), pink `#FF90E8` (Instagram, music), red `#FF6B6B` (YouTube, failed), blue `#7CC4FF` (scheduled), green `#8BE28B` (published), orange `#FF8A3D` (heatmap peak) |
+| Type | headings Space Grotesk 700; body Inter 400/500/700; times and numbers Space Mono 700 |
+
+- Status colours: Scheduled = blue, Processing = yellow, Published = green, Failed = red, Draft = white.
+- Buttons press in: hover moves 2 px and the shadow shrinks to 2 px; active moves 5 px and the shadow disappears.
+  Turn the motion off under `prefers-reduced-motion`.
+- No gradients, no blur, no soft shadows, no emoji icons (use an icon set, e.g. lucide-react).
+- Accessibility: black text on the bright accents (passes contrast), visible blue focus ring (`3px solid #2563EB`),
+  real buttons, labels on every input, touch targets ≥ 44 px.
+- Layout: sidebar + content that stacks on a phone; stat cards wrap; wide tables scroll inside their card.
 
 ## Sources
 - YouTube quota costs: https://developers.google.com/youtube/v3/determine_quota_cost

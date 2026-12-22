@@ -10,10 +10,10 @@ TypeScript · Next.js · Tailwind + shadcn/ui · PostgreSQL + Prisma · BullMQ +
 Docker Compose · GitHub Actions · YouTube Data API v3 · Instagram Graph API
 
 ## Progress
-- [ ] Phase 0: Spike + paperwork (one reel posted to each platform by script, YouTube audit submitted)
-- [ ] Phase 1: Skeleton (monorepo, login, dashboard layout, CI)
-- [ ] Phase 2: Accounts (connect YouTube channels and Instagram accounts)
-- [ ] Phase 3: Library + Post now
+- [ ] Phase 0: Spike + paperwork (one reel posted to each platform by script)
+- [ ] Phase 1: UI first (every screen in neo-brutalism style with sample data, CI)
+- [ ] Phase 2: Database + Accounts (Postgres, login, connect YouTube and Instagram accounts)
+- [ ] Phase 3: Library + Post now (+ submit the YouTube audit)
 - [ ] Phase 4: Scheduler (calendar, retries, quota meter, alerts)
 - [ ] Phase 5: Deploy (VPS, auto-deploy from GitHub)
 - [ ] Phase 6: Kit integration + autopilot
