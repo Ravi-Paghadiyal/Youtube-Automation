@@ -16,6 +16,7 @@ import {
   getObjectStat,
 } from '@autopost/storage';
 import { mixVideoWithMusic } from './audio-mix.js';
+import { sendFailureAlert, type FailureAlertPayload } from './alerts.js';
 import { logger } from './logger.js';
 import { isInvalidGrantError } from './token-refresh.js';
 
@@ -57,6 +58,9 @@ export interface PublishDeps {
   fetchFn?: typeof fetch;
   pollIntervalMs?: number;
   maxPollAttempts?: number;
+  attemptNumber?: number;
+  maxAttempts?: number;
+  sendAlert?: (payload: FailureAlertPayload) => Promise<void>;
 }
 
 function getPacificDateKey(now = new Date()): string {
@@ -717,6 +721,10 @@ export async function publishTargetById(
     return;
   }
 
+  const attemptNumber = deps.attemptNumber ?? 1;
+  const maxAttempts = deps.maxAttempts ?? 1;
+  const alertFn = deps.sendAlert ?? sendFailureAlert;
+
   try {
     if (target.platform === 'youtube') {
       await publishYouTubeTarget(target, deps);
@@ -725,22 +733,60 @@ export async function publishTargetById(
     }
   } catch (err) {
     const safeMsg = formatSafeError(err);
-    logger.error({ targetId, platform: target.platform, err: safeMsg }, 'Publish failed');
+    const isFinalAttempt = attemptNumber >= maxAttempts;
 
-    await prisma.postTarget.update({
-      where: { id: target.id },
-      data: {
-        status: 'failed',
-        error: safeMsg,
+    logger.error(
+      {
+        targetId,
+        platform: target.platform,
+        attemptNumber,
+        maxAttempts,
+        isFinalAttempt,
+        err: safeMsg,
       },
-    });
+      'Publish attempt failed'
+    );
 
-    await writeJobLog({
-      targetId: target.id,
-      action: target.platform === 'youtube' ? 'yt_publish' : 'ig_publish',
-      status: 'error',
-      message: safeMsg,
-    });
+    if (isFinalAttempt) {
+      await prisma.postTarget.update({
+        where: { id: target.id },
+        data: {
+          status: 'failed',
+          currentStep: 'failed',
+          error: safeMsg,
+        },
+      });
+
+      await writeJobLog({
+        targetId: target.id,
+        action: target.platform === 'youtube' ? 'yt_publish' : 'ig_publish',
+        status: 'error',
+        message: safeMsg,
+      });
+
+      await alertFn({
+        title: target.post.title,
+        platform: target.platform,
+        accountHandle: target.account.handle,
+        error: safeMsg,
+      });
+    } else {
+      await prisma.postTarget.update({
+        where: { id: target.id },
+        data: {
+          status: 'processing',
+          currentStep: `retrying_${attemptNumber}_of_${maxAttempts}`,
+          error: `Attempt ${attemptNumber}/${maxAttempts} failed: ${safeMsg}`,
+        },
+      });
+
+      await writeJobLog({
+        targetId: target.id,
+        action: target.platform === 'youtube' ? 'yt_retry' : 'ig_retry',
+        status: 'error',
+        message: `Attempt ${attemptNumber}/${maxAttempts}: ${safeMsg}`,
+      });
+    }
 
     throw err;
   }

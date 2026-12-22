@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { auth } from '@/auth';
 
-const PUBLIC_PATHS = ['/login', '/api/auth', '/api/health'];
+const PUBLIC_PATHS = ['/login', '/privacy', '/terms', '/api/auth', '/api/health'];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

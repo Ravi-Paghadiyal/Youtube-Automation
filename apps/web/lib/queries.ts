@@ -228,6 +228,7 @@ export async function loadAppStateFromDb(): Promise<HydratedState> {
     autopilotApproveFirst: rawSettings?.autopilotApproveFirst ?? true,
     missedJobPolicy:
       rawSettings?.missedJobPolicy === 'mark_failed' ? 'mark_failed' : 'run_late',
+    missedGraceMinutes: rawSettings?.missedGraceMinutes ?? 120,
   };
 
   const dailyMetrics: DailyMetricPoint[] = rawMetrics.map((m) => ({

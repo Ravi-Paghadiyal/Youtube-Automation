@@ -57,7 +57,7 @@ export default function CalendarPage() {
     const postId = String(info.event.extendedProps.postId);
     const targetId = String(info.event.extendedProps.targetId);
     if (!info.event.start) return;
-    rescheduleTarget(postId, targetId, info.event.start.toISOString());
+    void rescheduleTarget(postId, targetId, info.event.start.toISOString());
   };
 
   const handleEventClick = (info: EventClickArg) => {
@@ -104,7 +104,6 @@ export default function CalendarPage() {
             <FullCalendar
               plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
               initialView="dayGridMonth"
-              initialDate="2026-12-22"
               timeZone="Asia/Kolkata"
               headerToolbar={{
                 left: 'prev,next today',
@@ -115,6 +114,18 @@ export default function CalendarPage() {
                 today: 'Today',
                 month: 'Month',
                 week: 'Week',
+              }}
+              eventTimeFormat={{
+                hour: 'numeric',
+                minute: '2-digit',
+                meridiem: 'short',
+                hour12: true,
+              }}
+              slotLabelFormat={{
+                hour: 'numeric',
+                minute: '2-digit',
+                meridiem: 'short',
+                hour12: true,
               }}
               dayMaxEvents={3}
               events={events}
@@ -159,7 +170,7 @@ export default function CalendarPage() {
                 <Button
                   variant="primary"
                   onClick={() => {
-                    retryTarget(selectedPost.id, selectedTarget.id);
+                    void retryTarget(selectedPost.id, selectedTarget.id);
                     setSelectedRef(null);
                   }}
                 >
@@ -172,7 +183,7 @@ export default function CalendarPage() {
                   <Button
                     variant="danger"
                     onClick={() => {
-                      cancelTarget(selectedPost.id, selectedTarget.id);
+                      void cancelTarget(selectedPost.id, selectedTarget.id);
                       setSelectedRef(null);
                     }}
                   >

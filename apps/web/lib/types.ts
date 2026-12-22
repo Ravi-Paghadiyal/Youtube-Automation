@@ -148,4 +148,5 @@ export interface AppSettings {
   autopilotEnabled: boolean;
   autopilotApproveFirst: boolean;
   missedJobPolicy: 'run_late' | 'mark_failed';
+  missedGraceMinutes: number;
 }

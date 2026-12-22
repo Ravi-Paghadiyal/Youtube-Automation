@@ -146,7 +146,7 @@ export default function SettingsPage() {
 
             <div>
               <Label htmlFor="missed-policy" className="mb-1.5">
-                If server restarts after scheduled time
+                If worker restarts after scheduled time
               </Label>
               <Select
                 id="missed-policy"
@@ -160,10 +160,39 @@ export default function SettingsPage() {
                   })
                 }
               >
-                <option value="run_late">Run missed job late and alert</option>
-                <option value="mark_failed">Mark failed and wait for manual Retry</option>
+                <option value="run_late">
+                  Run late within grace window (otherwise mark failed)
+                </option>
+                <option value="mark_failed">
+                  Always mark missed jobs as failed
+                </option>
               </Select>
             </div>
+
+            {form.missedJobPolicy === 'run_late' && (
+              <div>
+                <Label htmlFor="missed-grace" className="mb-1.5">
+                  Run-late grace window (minutes, default 120 = 2 hours)
+                </Label>
+                <Input
+                  id="missed-grace"
+                  type="number"
+                  min={1}
+                  max={1440}
+                  value={form.missedGraceMinutes}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      missedGraceMinutes: Math.max(
+                        1,
+                        Math.min(1440, Number(e.target.value) || 120)
+                      ),
+                    })
+                  }
+                  className="font-mono"
+                />
+              </div>
+            )}
           </CardContent>
         </Card>
 

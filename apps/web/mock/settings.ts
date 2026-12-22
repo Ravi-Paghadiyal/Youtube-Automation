@@ -14,4 +14,5 @@ export const MOCK_SETTINGS: AppSettings = {
   autopilotEnabled: true,
   autopilotApproveFirst: true,
   missedJobPolicy: 'run_late',
+  missedGraceMinutes: 120,
 };

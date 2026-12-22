@@ -48,7 +48,11 @@ export function AppShell({
   const [openForPath, setOpenForPath] = React.useState<string | null>(null);
   const mobileOpen = openForPath === pathname;
 
-  if (pathname === '/login') {
+  if (
+    pathname === '/login' ||
+    pathname === '/privacy' ||
+    pathname === '/terms'
+  ) {
     return <>{children}</>;
   }
 

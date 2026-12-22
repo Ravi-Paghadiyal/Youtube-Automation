@@ -3,7 +3,10 @@ import { prisma } from '@autopost/db';
 import { deleteStoredObject } from '@autopost/storage';
 import { z } from 'zod';
 import { auth } from '@/auth';
-import { enqueuePublishTarget } from '@/lib/queue';
+import {
+  removePublishTargetJob,
+  schedulePublishTarget,
+} from '@/lib/queue';
 
 const patchTargetSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('retry') }),
@@ -37,6 +40,13 @@ export async function PATCH(
     return NextResponse.json({ error: 'Target not found' }, { status: 404 });
   }
 
+  if (existing.status === 'published') {
+    return NextResponse.json(
+      { error: 'Published targets cannot be modified' },
+      { status: 400 }
+    );
+  }
+
   if (parsed.data.action === 'retry') {
     await prisma.postTarget.update({
       where: { id: targetId },
@@ -46,20 +56,25 @@ export async function PATCH(
         error: null,
       },
     });
-    await enqueuePublishTarget(targetId);
+    await schedulePublishTarget(targetId, new Date());
   } else if (parsed.data.action === 'cancel') {
+    await removePublishTargetJob(targetId);
     await prisma.postTarget.update({
       where: { id: targetId },
       data: { status: 'draft', currentStep: null },
     });
   } else {
+    const nextDate = new Date(parsed.data.scheduledAtUtc);
     await prisma.postTarget.update({
       where: { id: targetId },
       data: {
-        scheduledAt: new Date(parsed.data.scheduledAtUtc),
-        status: existing.status === 'draft' ? 'scheduled' : existing.status,
+        scheduledAt: nextDate,
+        status: 'scheduled',
+        currentStep: 'scheduled',
+        error: null,
       },
     });
+    await schedulePublishTarget(targetId, nextDate);
   }
 
   return NextResponse.json({ ok: true });
@@ -82,6 +97,7 @@ export async function DELETE(
     return NextResponse.json({ error: 'Target not found' }, { status: 404 });
   }
 
+  await removePublishTargetJob(targetId).catch(() => {});
   await prisma.postTarget.delete({ where: { id: targetId } });
 
   if (existing.renderedVariantKey) {

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@autopost/db';
 import { deleteStoredObject } from '@autopost/storage';
 import { auth } from '@/auth';
+import { removePublishTargetJob } from '@/lib/queue';
 
 export async function DELETE(
   _request: Request,
@@ -20,6 +21,10 @@ export async function DELETE(
   if (!post) {
     return NextResponse.json({ error: 'Post not found' }, { status: 404 });
   }
+
+  await Promise.all(
+    post.targets.map((t) => removePublishTargetJob(t.id).catch(() => {}))
+  );
 
   const variantKeys = post.targets
     .map((t) => t.renderedVariantKey)

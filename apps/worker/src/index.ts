@@ -5,6 +5,7 @@ import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { logger } from './logger.js';
 import { publishTargetById } from './publish.js';
+import { PUBLISH_MAX_ATTEMPTS, recoverScheduledTargets } from './recovery.js';
 import { runTokenRefreshCycle } from './token-refresh.js';
 
 export const TOKEN_QUEUE_NAME = 'token-health';
@@ -15,6 +16,7 @@ async function startWorker() {
   const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
 
   const tokenQueue = new Queue(TOKEN_QUEUE_NAME, { connection });
+  const publishQueue = new Queue(PUBLISH_QUEUE_NAME, { connection });
 
   const tokenWorker = new Worker(
     TOKEN_QUEUE_NAME,
@@ -28,8 +30,16 @@ async function startWorker() {
   const publishWorker = new Worker<{ targetId: string }>(
     PUBLISH_QUEUE_NAME,
     async (job) => {
-      logger.info({ jobId: job.id, targetId: job.data.targetId }, 'Processing publish target');
-      await publishTargetById(job.data.targetId);
+      const attemptNumber = job.attemptsMade + 1;
+      const maxAttempts = job.opts.attempts ?? PUBLISH_MAX_ATTEMPTS;
+      logger.info(
+        { jobId: job.id, targetId: job.data.targetId, attemptNumber, maxAttempts },
+        'Processing publish target'
+      );
+      await publishTargetById(job.data.targetId, {
+        attemptNumber,
+        maxAttempts,
+      });
     },
     { connection, concurrency: 2 }
   );
@@ -45,7 +55,10 @@ async function startWorker() {
     );
   });
 
-  // Schedule repeatable check every 6 hours + trigger one immediate check on startup
+  // Re-queue any scheduled/missed targets after worker downtime
+  await recoverScheduledTargets({ publishQueue });
+
+  // Schedule repeatable token check every 6 hours + trigger one immediate check on startup
   await tokenQueue.upsertJobScheduler(
     'token-health-schedule',
     { pattern: '0 */6 * * *' },
@@ -58,6 +71,7 @@ async function startWorker() {
   const shutdown = async () => {
     await publishWorker.close();
     await tokenWorker.close();
+    await publishQueue.close();
     await tokenQueue.close();
     await connection.quit();
     process.exit(0);

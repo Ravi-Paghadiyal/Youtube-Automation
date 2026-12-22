@@ -252,6 +252,7 @@ model AppSetting {
   autopilotEnabled      Boolean  @default(false) @map("autopilot_enabled")
   autopilotApproveFirst Boolean  @default(true) @map("autopilot_approve_first")
   missedJobPolicy       String   @default("run_late") @map("missed_job_policy")
+  missedGraceMinutes    Int      @default(120) @map("missed_grace_minutes")
   updatedAt             DateTime @updatedAt @map("updated_at")
 
   @@map("app_settings")

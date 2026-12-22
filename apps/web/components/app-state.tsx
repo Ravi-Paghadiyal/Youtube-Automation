@@ -36,6 +36,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   autopilotEnabled: false,
   autopilotApproveFirst: true,
   missedJobPolicy: 'run_late',
+  missedGraceMinutes: 120,
 };
 
 export interface CreatePostInput {

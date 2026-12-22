@@ -3,7 +3,7 @@ import { prisma } from '@autopost/db';
 import { z } from 'zod';
 import { auth } from '@/auth';
 import { logger } from '@/lib/logger';
-import { enqueuePublishTarget } from '@/lib/queue';
+import { schedulePublishTarget } from '@/lib/queue';
 import { assertQuotaAvailable } from '@/lib/quota';
 
 const targetSchema = z.object({
@@ -91,13 +91,15 @@ export async function POST(request: Request) {
     }
   }
 
-  const ytCount = parsed.data.targets.filter((t) => t.platform === 'youtube').length;
+  const ytTargetDates = parsed.data.targets
+    .filter((t) => t.platform === 'youtube' && t.status !== 'draft')
+    .map((t) => (t.publishNow ? new Date() : new Date(t.scheduledAtUtc)));
   const igExternalIds = parsed.data.targets
-    .filter((t) => t.platform === 'instagram')
+    .filter((t) => t.platform === 'instagram' && t.status !== 'draft')
     .map((t) => accountById.get(t.accountId)!.externalId);
 
   const quotaCheck = await assertQuotaAvailable({
-    youtubeTargetCount: ytCount,
+    youtubeTargetDates: ytTargetDates,
     instagramExternalIds: igExternalIds,
   });
   if (!quotaCheck.ok) {
@@ -112,34 +114,39 @@ export async function POST(request: Request) {
       hashtags: parsed.data.hashtags,
       createdById: session.user.id,
       targets: {
-        create: parsed.data.targets.map((t) => ({
-          accountId: t.accountId,
-          platform: t.platform,
-          scheduledAt: new Date(t.scheduledAtUtc),
-          status: t.publishNow ? 'uploading' : t.status,
-          currentStep: t.publishNow ? 'queued' : null,
-          audioMode: t.audioMode,
-          musicTrackId: t.audioMode === 'mix' ? t.musicTrackId ?? null : null,
-          igAudioId: t.audioMode === 'ig_library' ? t.igAudioId ?? null : null,
-          audioStartSec: t.audioStartSec,
-          audioEndSec: t.audioEndSec ?? null,
-          fadeInSec: t.fadeInSec,
-          fadeOutSec: t.fadeOutSec,
-          ducking: t.ducking,
-          audioVolume: t.audioVolume,
-          videoVolume: t.videoVolume,
-          optionsJson: {
-            ytTitle: t.ytTitle,
-            ytDescription: t.ytDescription,
-            ytTags: t.ytTags,
-            ytPrivacy: t.ytPrivacy,
-            ytMadeForKids: t.ytMadeForKids,
-            ytSyntheticMedia: t.ytSyntheticMedia,
-            ytCategoryId: t.ytCategoryId,
-            igCaption: t.igCaption,
-            igShareToFeed: t.igShareToFeed,
-          },
-        })),
+        create: parsed.data.targets.map((t) => {
+          const isDraft = !t.publishNow && t.status === 'draft';
+          const status = t.publishNow ? 'uploading' : isDraft ? 'draft' : 'scheduled';
+          const currentStep = t.publishNow ? 'queued' : isDraft ? null : 'scheduled';
+          return {
+            accountId: t.accountId,
+            platform: t.platform,
+            scheduledAt: new Date(t.scheduledAtUtc),
+            status,
+            currentStep,
+            audioMode: t.audioMode,
+            musicTrackId: t.audioMode === 'mix' ? t.musicTrackId ?? null : null,
+            igAudioId: t.audioMode === 'ig_library' ? t.igAudioId ?? null : null,
+            audioStartSec: t.audioStartSec,
+            audioEndSec: t.audioEndSec ?? null,
+            fadeInSec: t.fadeInSec,
+            fadeOutSec: t.fadeOutSec,
+            ducking: t.ducking,
+            audioVolume: t.audioVolume,
+            videoVolume: t.videoVolume,
+            optionsJson: {
+              ytTitle: t.ytTitle,
+              ytDescription: t.ytDescription,
+              ytTags: t.ytTags,
+              ytPrivacy: t.ytPrivacy,
+              ytMadeForKids: t.ytMadeForKids,
+              ytSyntheticMedia: t.ytSyntheticMedia,
+              ytCategoryId: t.ytCategoryId,
+              igCaption: t.igCaption,
+              igShareToFeed: t.igShareToFeed,
+            },
+          };
+        }),
       },
     },
     include: { targets: true },
@@ -148,17 +155,17 @@ export async function POST(request: Request) {
   for (let i = 0; i < post.targets.length; i += 1) {
     const dbTarget = post.targets[i];
     const reqTarget = parsed.data.targets[i];
-    if (reqTarget?.publishNow) {
-      try {
-        await enqueuePublishTarget(dbTarget.id);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Failed to enqueue publish job';
-        logger.error({ targetId: dbTarget.id, err: msg }, 'Enqueue failed');
-        await prisma.postTarget.update({
-          where: { id: dbTarget.id },
-          data: { status: 'failed', error: `Queue error: ${msg}` },
-        });
-      }
+    if (dbTarget.status === 'draft') continue;
+    try {
+      const fireAt = reqTarget?.publishNow ? new Date() : dbTarget.scheduledAt;
+      await schedulePublishTarget(dbTarget.id, fireAt);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to enqueue publish job';
+      logger.error({ targetId: dbTarget.id, err: msg }, 'Enqueue failed');
+      await prisma.postTarget.update({
+        where: { id: dbTarget.id },
+        data: { status: 'failed', error: `Queue error: ${msg}` },
+      });
     }
   }
 

@@ -17,6 +17,7 @@ const settingsSchema = z.object({
   autopilotEnabled: z.boolean().optional(),
   autopilotApproveFirst: z.boolean().optional(),
   missedJobPolicy: z.enum(['run_late', 'mark_failed']).optional(),
+  missedGraceMinutes: z.number().int().min(1).max(1440).optional(),
 });
 
 export async function PATCH(request: Request) {

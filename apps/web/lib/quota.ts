@@ -21,28 +21,63 @@ export function getUtcDateKey(now = new Date()): string {
 }
 
 export async function assertQuotaAvailable(params: {
-  youtubeTargetCount: number;
+  youtubeTargetCount?: number;
+  youtubeTargetDates?: Date[];
   instagramExternalIds: string[];
 }): Promise<{ ok: true } | { ok: false; reason: string }> {
-  if (params.youtubeTargetCount > 0) {
-    const pacificDate = getPacificDateKey();
-    const ytQuota = await prisma.quotaUsage.findUnique({
+  const targetDates =
+    params.youtubeTargetDates && params.youtubeTargetDates.length > 0
+      ? params.youtubeTargetDates
+      : Array.from(
+          { length: params.youtubeTargetCount ?? 0 },
+          () => new Date()
+        );
+
+  if (targetDates.length > 0) {
+    const countsByPacificDate = new Map<string, number>();
+    for (const dt of targetDates) {
+      const key = getPacificDateKey(dt);
+      countsByPacificDate.set(key, (countsByPacificDate.get(key) ?? 0) + 1);
+    }
+
+    const pendingScheduledYt = await prisma.postTarget.findMany({
       where: {
-        dateKey_platform_projectOrAccountKey: {
-          dateKey: pacificDate,
-          platform: 'youtube',
-          projectOrAccountKey: 'default-project',
-        },
+        platform: 'youtube',
+        status: { in: ['scheduled', 'uploading', 'processing'] },
       },
+      select: { scheduledAt: true },
     });
-    const usedUnits = ytQuota?.unitsUsed ?? 0;
-    const neededUnits = params.youtubeTargetCount * YOUTUBE_UNITS_PER_UPLOAD;
-    if (usedUnits + neededUnits > YOUTUBE_DAILY_UNITS_MAX) {
-      const uploadsUsed = Math.floor(usedUnits / YOUTUBE_UNITS_PER_UPLOAD);
-      return {
-        ok: false,
-        reason: `YouTube daily project quota limit reached (${uploadsUsed}/${YOUTUBE_DAILY_UPLOADS_MAX} uploads used today, ${usedUnits.toLocaleString('en-IN')}/${YOUTUBE_DAILY_UNITS_MAX.toLocaleString('en-IN')} units). Resets at midnight Pacific.`,
-      };
+
+    const pendingByPacificDate = new Map<string, number>();
+    for (const row of pendingScheduledYt) {
+      const key = getPacificDateKey(row.scheduledAt);
+      pendingByPacificDate.set(key, (pendingByPacificDate.get(key) ?? 0) + 1);
+    }
+
+    for (const [pacificDate, addingCount] of countsByPacificDate.entries()) {
+      const ytQuota = await prisma.quotaUsage.findUnique({
+        where: {
+          dateKey_platform_projectOrAccountKey: {
+            dateKey: pacificDate,
+            platform: 'youtube',
+            projectOrAccountKey: 'default-project',
+          },
+        },
+      });
+      const usedUnits = ytQuota?.unitsUsed ?? 0;
+      const pendingUnits =
+        (pendingByPacificDate.get(pacificDate) ?? 0) * YOUTUBE_UNITS_PER_UPLOAD;
+      const neededUnits = addingCount * YOUTUBE_UNITS_PER_UPLOAD;
+
+      if (usedUnits + pendingUnits + neededUnits > YOUTUBE_DAILY_UNITS_MAX) {
+        const reservedUploads = Math.floor(
+          (usedUnits + pendingUnits) / YOUTUBE_UNITS_PER_UPLOAD
+        );
+        return {
+          ok: false,
+          reason: `YouTube daily project quota limit reached for ${pacificDate} (${reservedUploads}/${YOUTUBE_DAILY_UPLOADS_MAX} uploads used or scheduled). Resets at midnight Pacific.`,
+        };
+      }
     }
   }
 
