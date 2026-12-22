@@ -3,8 +3,12 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AlertTriangle, Check, Clock, Music2, Send } from 'lucide-react';
+import { AlertTriangle, Check, Clock, Music2, Search, Send } from 'lucide-react';
 import { useAppState } from '@/components/app-state';
+import {
+  AudioSegmentSelector,
+  type AudioMixConfig,
+} from '@/components/audio-segment-selector';
 import { Badge, HealthBadge, PlatformBadge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,7 +27,31 @@ import {
   YOUTUBE_TITLE_MAX,
   YOUTUBE_UNITS_PER_UPLOAD,
 } from '@/lib/format';
-import type { AudioMode } from '@/lib/types';
+import type { AudioMode, MediaAsset, MusicTrack } from '@/lib/types';
+
+interface IgAudioSearchResult {
+  audioId: string;
+  title: string;
+  artist: string;
+  durationSec: number;
+}
+
+function defaultMixConfig(
+  video: MediaAsset | undefined,
+  track: MusicTrack | undefined
+): AudioMixConfig {
+  const videoDur = video?.durationSec ?? 30;
+  const trackDur = track?.durationSec ?? 60;
+  return {
+    startSec: 0,
+    endSec: Math.min(videoDur, trackDur),
+    songVolume: 35,
+    videoVolume: 100,
+    fadeInSec: 1,
+    fadeOutSec: 1.5,
+    ducking: true,
+  };
+}
 
 function ComposerInner() {
   const router = useRouter();
@@ -68,10 +96,28 @@ function ComposerInner() {
   const [igCoverFrame, setIgCoverFrame] = React.useState('00:02');
   const [igShareToFeed, setIgShareToFeed] = React.useState(true);
 
+  // Per-platform independent audio state
+  const firstYtTrack = music.find((t) => isTrackAllowedOnPlatform(t, 'youtube')) ?? music[0];
+  const firstIgTrack = music.find((t) => isTrackAllowedOnPlatform(t, 'instagram')) ?? music[0];
+
   const [ytAudioMode, setYtAudioMode] = React.useState<AudioMode>('original');
-  const [ytTrackId, setYtTrackId] = React.useState<string>(music[0]?.id ?? '');
+  const [ytTrackId, setYtTrackId] = React.useState<string>(firstYtTrack?.id ?? '');
+  const [ytMix, setYtMix] = React.useState<AudioMixConfig>(() =>
+    defaultMixConfig(selectedMedia, firstYtTrack)
+  );
+
   const [igAudioMode, setIgAudioMode] = React.useState<AudioMode>('original');
-  const [igTrackId, setIgTrackId] = React.useState<string>(music[0]?.id ?? '');
+  const [igTrackId, setIgTrackId] = React.useState<string>(firstIgTrack?.id ?? '');
+  const [igMix, setIgMix] = React.useState<AudioMixConfig>(() =>
+    defaultMixConfig(selectedMedia, firstIgTrack)
+  );
+
+  // Instagram Audio API search state
+  const [igAudioQuery, setIgAudioQuery] = React.useState('');
+  const [igAudioResults, setIgAudioResults] = React.useState<IgAudioSearchResult[]>([]);
+  const [igSelectedAudioId, setIgSelectedAudioId] = React.useState('');
+  const [igApiSearching, setIgApiSearching] = React.useState(false);
+  const [igApiError, setIgApiError] = React.useState<string | null>(null);
 
   const [scheduleMode, setScheduleMode] = React.useState<
     'now' | 'custom' | 'next_slot'
@@ -79,7 +125,9 @@ function ComposerInner() {
   const [customIst, setCustomIst] = React.useState('2026-12-22T19:30');
   const [submitting, setSubmitting] = React.useState(false);
 
-  // Sync prefilled copy when user switches video
+  const ytTrack = music.find((t) => t.id === ytTrackId);
+  const igTrack = music.find((t) => t.id === igTrackId);
+
   const handleSelectMedia = (id: string) => {
     setSelectedMediaId(id);
     const asset = media.find((m) => m.id === id);
@@ -89,6 +137,34 @@ function ComposerInner() {
     setYtTags(asset.suggestedCopy.ytTags.join(', '));
     setIgCaption(asset.suggestedCopy.igCaption);
     setIgHashtags(asset.suggestedCopy.igHashtags.join(' '));
+    setYtMix(defaultMixConfig(asset, ytTrack));
+    setIgMix(defaultMixConfig(asset, igTrack));
+  };
+
+  const handleYtTrackChange = (trackId: string) => {
+    setYtTrackId(trackId);
+    const nextTrack = music.find((t) => t.id === trackId);
+    setYtMix((prev) => ({
+      ...prev,
+      startSec: 0,
+      endSec: Math.min(
+        selectedMedia?.durationSec ?? 30,
+        nextTrack?.durationSec ?? 60
+      ),
+    }));
+  };
+
+  const handleIgTrackChange = (trackId: string) => {
+    setIgTrackId(trackId);
+    const nextTrack = music.find((t) => t.id === trackId);
+    setIgMix((prev) => ({
+      ...prev,
+      startSec: 0,
+      endSec: Math.min(
+        selectedMedia?.durationSec ?? 30,
+        nextTrack?.durationSec ?? 60
+      ),
+    }));
   };
 
   const toggleAccount = (accountId: string) => {
@@ -104,9 +180,7 @@ function ComposerInner() {
   );
   const hasYouTube = selectedAccounts.some((a) => a.platform === 'youtube');
   const hasInstagram = selectedAccounts.some((a) => a.platform === 'instagram');
-
-  const ytTrack = music.find((t) => t.id === ytTrackId);
-  const igTrack = music.find((t) => t.id === igTrackId);
+  const firstIgAccount = selectedAccounts.find((a) => a.platform === 'instagram');
 
   const ytTrackBlocked =
     hasYouTube &&
@@ -115,7 +189,7 @@ function ComposerInner() {
     !isTrackAllowedOnPlatform(ytTrack, 'youtube');
   const igTrackBlocked =
     hasInstagram &&
-    igAudioMode !== 'original' &&
+    igAudioMode === 'mix' &&
     igTrack &&
     !isTrackAllowedOnPlatform(igTrack, 'instagram');
 
@@ -129,10 +203,36 @@ function ComposerInner() {
   const ytQuotaExceeded =
     ytUploadsUsed + ytSelectedCount > YOUTUBE_DAILY_UPLOADS_MAX;
 
+  const handleSearchIgAudio = async () => {
+    setIgApiSearching(true);
+    setIgApiError(null);
+    try {
+      const qs = new URLSearchParams();
+      if (firstIgAccount) qs.set('accountId', firstIgAccount.id);
+      if (igAudioQuery.trim()) qs.set('q', igAudioQuery.trim());
+      const res = await fetch(`/api/instagram/audio?${qs.toString()}`);
+      const data = (await res.json()) as {
+        tracks?: IgAudioSearchResult[];
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to search Instagram Audio API');
+      }
+      setIgAudioResults(data.tracks ?? []);
+      if (data.tracks?.[0]?.audioId) {
+        setIgSelectedAudioId(data.tracks[0].audioId);
+      }
+    } catch (err) {
+      setIgApiError(err instanceof Error ? err.message : 'Search failed');
+    } finally {
+      setIgApiSearching(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedMedia) {
-      showNotice('Upload or import a video in Phase 3 Library before creating a post.');
+      showNotice('Upload a video in Library before creating a post.');
       return;
     }
     if (selectedAccounts.length === 0) {
@@ -167,38 +267,58 @@ function ComposerInner() {
         title: selectedMedia.title,
         caption: igCaption,
         hashtags: igHashtags.split(/\s+/).filter(Boolean),
-        targets: selectedAccounts.map((acc) => ({
-          accountId: acc.id,
-          platform: acc.platform,
-          scheduledAtUtc,
-          status: scheduleMode === 'now' ? 'uploading' : 'scheduled',
-          publishNow: scheduleMode === 'now',
-          audioMode: acc.platform === 'youtube' ? ytAudioMode : igAudioMode,
-          musicTrackId:
-            acc.platform === 'youtube'
-              ? ytAudioMode === 'mix'
-                ? ytTrackId
-                : undefined
-              : igAudioMode !== 'original'
-                ? igTrackId
+        targets: selectedAccounts.map((acc) => {
+          if (acc.platform === 'youtube') {
+            return {
+              accountId: acc.id,
+              platform: 'youtube',
+              scheduledAtUtc,
+              status: scheduleMode === 'now' ? 'uploading' : 'scheduled',
+              publishNow: scheduleMode === 'now',
+              audioMode: ytAudioMode,
+              musicTrackId: ytAudioMode === 'mix' ? ytTrackId || undefined : undefined,
+              audioStartSec: ytMix.startSec,
+              audioEndSec: ytMix.endSec,
+              fadeInSec: ytMix.fadeInSec,
+              fadeOutSec: ytMix.fadeOutSec,
+              ducking: ytMix.ducking,
+              audioVolume: ytMix.songVolume,
+              videoVolume: ytMix.videoVolume,
+              ytTitle: ytTitle.slice(0, YOUTUBE_TITLE_MAX),
+              ytDescription: `${ytDescription}${creditLine}`,
+              ytTags: ytTags
+                .split(',')
+                .map((t) => t.trim())
+                .filter(Boolean),
+              ytPrivacy,
+              ytMadeForKids,
+              ytSyntheticMedia: ytSynthetic,
+            };
+          }
+
+          return {
+            accountId: acc.id,
+            platform: 'instagram',
+            scheduledAtUtc,
+            status: scheduleMode === 'now' ? 'uploading' : 'scheduled',
+            publishNow: scheduleMode === 'now',
+            audioMode: igAudioMode,
+            musicTrackId: igAudioMode === 'mix' ? igTrackId || undefined : undefined,
+            igAudioId:
+              igAudioMode === 'ig_library'
+                ? igSelectedAudioId || undefined
                 : undefined,
-          ...(acc.platform === 'youtube'
-            ? {
-                ytTitle: ytTitle.slice(0, YOUTUBE_TITLE_MAX),
-                ytDescription: `${ytDescription}${creditLine}`,
-                ytTags: ytTags
-                  .split(',')
-                  .map((t) => t.trim())
-                  .filter(Boolean),
-                ytPrivacy,
-                ytMadeForKids,
-                ytSyntheticMedia: ytSynthetic,
-              }
-            : {
-                igCaption: igCaption.slice(0, INSTAGRAM_CAPTION_MAX),
-                igShareToFeed,
-              }),
-        })),
+            audioStartSec: igMix.startSec,
+            audioEndSec: igMix.endSec,
+            fadeInSec: igMix.fadeInSec,
+            fadeOutSec: igMix.fadeOutSec,
+            ducking: igMix.ducking,
+            audioVolume: igMix.songVolume,
+            videoVolume: igMix.videoVolume,
+            igCaption: igCaption.slice(0, INSTAGRAM_CAPTION_MAX),
+            igShareToFeed,
+          };
+        }),
       });
 
       if (ok) {
@@ -209,6 +329,10 @@ function ComposerInner() {
     }
   };
 
+  const videoFileUrl = selectedMedia
+    ? `/api/media/${selectedMedia.id}/file`
+    : undefined;
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -217,7 +341,7 @@ function ComposerInner() {
             New post
           </h1>
           <p className="mt-1 text-sm font-medium text-[#111111]/80">
-            Pick a reel, customize copy & music per platform, and schedule in IST.
+            Pick a reel, customize copy and song clips independently per platform, and publish.
           </p>
         </div>
 
@@ -402,7 +526,7 @@ function ComposerInner() {
           </Card>
         </div>
 
-        {/* Right: Platform Fields + Audio */}
+        {/* Right: Platform Fields + Per-Platform Audio */}
         <div className="space-y-6 xl:col-span-7">
           {hasYouTube && (
             <Card>
@@ -493,11 +617,11 @@ function ComposerInner() {
                   </label>
                 </div>
 
-                {/* YouTube Music Mixing */}
+                {/* YouTube Audio */}
                 <div className="nb-card-sm space-y-3 bg-[#FFF6E5] p-3.5">
                   <div className="flex items-center gap-2 font-display text-sm font-bold">
                     <Music2 className="h-4 w-4" aria-hidden="true" />
-                    YouTube Audio
+                    YouTube Audio (independent mix)
                   </div>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
@@ -523,7 +647,7 @@ function ComposerInner() {
                         <Select
                           id="yt-track"
                           value={ytTrackId}
-                          onChange={(e) => setYtTrackId(e.target.value)}
+                          onChange={(e) => handleYtTrackChange(e.target.value)}
                         >
                           {music.map((t) => (
                             <option key={t.id} value={t.id}>
@@ -534,11 +658,20 @@ function ComposerInner() {
                       </div>
                     )}
                   </div>
+
+                  {ytAudioMode === 'mix' && ytTrack?.licenseType === 'copyrighted' && (
+                    <p className="nb-chip flex items-center gap-1.5 bg-[#FFD23F] px-2.5 py-1.5 text-xs font-bold">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      Content ID / mute risk: copyrighted audio may be claimed or blocked.
+                    </p>
+                  )}
+
                   {ytTrackBlocked && (
                     <p className="nb-chip bg-[#FF6B6B] px-2.5 py-1.5 text-xs font-bold">
                       License guard: &ldquo;{ytTrack?.title}&rdquo; is not cleared for YouTube.
                     </p>
                   )}
+
                   {ytAudioMode === 'mix' &&
                     !ytTrackBlocked &&
                     ytTrack?.attributionText && (
@@ -546,6 +679,17 @@ function ComposerInner() {
                         CC BY credit auto-appended: {ytTrack.attributionText}
                       </p>
                     )}
+
+                  {ytAudioMode === 'mix' && ytTrack && !ytTrackBlocked && (
+                    <AudioSegmentSelector
+                      idPrefix="yt"
+                      videoSrc={videoFileUrl}
+                      videoDurationSec={selectedMedia?.durationSec ?? 30}
+                      track={ytTrack}
+                      value={ytMix}
+                      onChange={setYtMix}
+                    />
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -618,7 +762,7 @@ function ComposerInner() {
                 <div className="nb-card-sm space-y-3 bg-[#FFF6E5] p-3.5">
                   <div className="flex items-center gap-2 font-display text-sm font-bold">
                     <Music2 className="h-4 w-4" aria-hidden="true" />
-                    Instagram Audio
+                    Instagram Audio (independent from YouTube)
                   </div>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
@@ -639,15 +783,15 @@ function ComposerInner() {
                         </option>
                       </Select>
                     </div>
-                    {igAudioMode !== 'original' && (
+                    {igAudioMode === 'mix' && (
                       <div>
                         <Label htmlFor="ig-track" className="mb-1">
-                          Track
+                          Library track
                         </Label>
                         <Select
                           id="ig-track"
                           value={igTrackId}
-                          onChange={(e) => setIgTrackId(e.target.value)}
+                          onChange={(e) => handleIgTrackChange(e.target.value)}
                         >
                           {music.map((t) => (
                             <option key={t.id} value={t.id}>
@@ -658,10 +802,126 @@ function ComposerInner() {
                       </div>
                     )}
                   </div>
+
+                  {igAudioMode === 'mix' && igTrack?.licenseType === 'copyrighted' && (
+                    <p className="nb-chip flex items-center gap-1.5 bg-[#FFD23F] px-2.5 py-1.5 text-xs font-bold">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      Content ID / mute risk: Instagram may mute or block copyrighted tracks.
+                    </p>
+                  )}
+
                   {igTrackBlocked && (
                     <p className="nb-chip bg-[#FF6B6B] px-2.5 py-1.5 text-xs font-bold">
                       License guard: &ldquo;{igTrack?.title}&rdquo; is not cleared for Instagram.
                     </p>
+                  )}
+
+                  {igAudioMode === 'mix' && igTrack && !igTrackBlocked && (
+                    <AudioSegmentSelector
+                      idPrefix="ig"
+                      videoSrc={videoFileUrl}
+                      videoDurationSec={selectedMedia?.durationSec ?? 30}
+                      track={igTrack}
+                      value={igMix}
+                      onChange={setIgMix}
+                    />
+                  )}
+
+                  {igAudioMode === 'ig_library' && (
+                    <div className="nb-card-sm space-y-3 bg-white p-3">
+                      <p className="text-xs font-medium text-[#111111]/85">
+                        Note: Meta&rsquo;s Audio API attaches a track via{' '}
+                        <code className="font-mono font-bold">audio_configuration</code>{' '}
+                        (supports <code className="font-mono">audio_volume</code> &amp;{' '}
+                        <code className="font-mono">video_volume</code>, but does not allow picking a custom song start offset). Use{' '}
+                        <strong>Mix a library track</strong> above if you need a custom start–end clip.
+                      </p>
+
+                      <div className="flex flex-wrap gap-2">
+                        <Input
+                          aria-label="Search Instagram Audio API"
+                          placeholder="Search IG Audio (leave blank for trending)..."
+                          value={igAudioQuery}
+                          onChange={(e) => setIgAudioQuery(e.target.value)}
+                          className="flex-1"
+                        />
+                        <Button
+                          variant="pink"
+                          size="sm"
+                          disabled={igApiSearching}
+                          onClick={() => void handleSearchIgAudio()}
+                        >
+                          <Search className="h-4 w-4" aria-hidden="true" />
+                          {igApiSearching ? 'Searching...' : 'Search IG Audio'}
+                        </Button>
+                      </div>
+
+                      {igApiError && (
+                        <p className="nb-chip bg-[#FF6B6B] px-2.5 py-1.5 text-xs font-bold">
+                          {igApiError}
+                        </p>
+                      )}
+
+                      {igAudioResults.length > 0 && (
+                        <div>
+                          <Label htmlFor="ig-api-track" className="mb-1 text-xs">
+                            Select Instagram library track
+                          </Label>
+                          <Select
+                            id="ig-api-track"
+                            value={igSelectedAudioId}
+                            onChange={(e) => setIgSelectedAudioId(e.target.value)}
+                          >
+                            {igAudioResults.map((r) => (
+                              <option key={r.audioId} value={r.audioId}>
+                                {r.title} — {r.artist} ({r.durationSec}s)
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                          <Label htmlFor="ig-api-song-vol" className="mb-1 text-xs">
+                            IG audio_volume ({igMix.songVolume}%)
+                          </Label>
+                          <input
+                            id="ig-api-song-vol"
+                            type="range"
+                            min={0}
+                            max={100}
+                            value={igMix.songVolume}
+                            onChange={(e) =>
+                              setIgMix({
+                                ...igMix,
+                                songVolume: Number(e.target.value),
+                              })
+                            }
+                            className="w-full accent-[#111111]"
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="ig-api-vid-vol" className="mb-1 text-xs">
+                            IG video_volume ({igMix.videoVolume}%)
+                          </Label>
+                          <input
+                            id="ig-api-vid-vol"
+                            type="range"
+                            min={0}
+                            max={100}
+                            value={igMix.videoVolume}
+                            onChange={(e) =>
+                              setIgMix({
+                                ...igMix,
+                                videoVolume: Number(e.target.value),
+                              })
+                            }
+                            className="w-full accent-[#111111]"
+                          />
+                        </div>
+                      </div>
+                    </div>
                   )}
                 </div>
               </CardContent>

@@ -33,8 +33,14 @@ const STATUS_FILTERS: Array<{ key: 'all' | TargetStatus; label: string }> = [
 ];
 
 export default function PostsPage() {
-  const { accounts, posts, retryTarget, rescheduleTarget, cancelTarget } =
-    useAppState();
+  const {
+    accounts,
+    posts,
+    retryTarget,
+    rescheduleTarget,
+    cancelTarget,
+    deleteTarget,
+  } = useAppState();
   const [statusFilter, setStatusFilter] = React.useState<'all' | TargetStatus>(
     'all'
   );
@@ -234,17 +240,21 @@ export default function PostsPage() {
                           {target.status !== 'published' &&
                             target.status !== 'draft' && (
                               <Button
-                                variant="danger"
+                                variant="secondary"
                                 size="sm"
-                                onClick={() => cancelTarget(post.id, target.id)}
-                                aria-label={`Cancel ${post.title}`}
+                                onClick={() => void cancelTarget(post.id, target.id)}
                               >
-                                <Trash2
-                                  className="h-4 w-4"
-                                  aria-hidden="true"
-                                />
+                                Draft
                               </Button>
                             )}
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            onClick={() => void deleteTarget(target.id)}
+                            aria-label={`Delete target for ${post.title}`}
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </Button>
                           {target.permalink && (
                             <a
                               href={target.permalink}

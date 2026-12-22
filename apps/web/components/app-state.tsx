@@ -65,6 +65,9 @@ interface AppStateContextValue {
   refreshState: () => Promise<void>;
   importFromKit: () => void;
   deleteMedia: (mediaId: string) => Promise<void>;
+  deleteMusic: (trackId: string) => Promise<void>;
+  deletePost: (postId: string) => Promise<void>;
+  deleteTarget: (targetId: string) => Promise<void>;
   retryTarget: (postId: string, targetId: string) => Promise<void>;
   rescheduleTarget: (
     postId: string,
@@ -158,6 +161,47 @@ export function AppStateProvider({
       }
       await refreshState();
       setNotice('Video deleted from library and storage.');
+    },
+    [refreshState]
+  );
+
+  const deleteMusic = React.useCallback(
+    async (trackId: string) => {
+      const res = await fetch(`/api/music/${trackId}`, { method: 'DELETE' });
+      if (!res.ok) {
+        setNotice('Failed to delete audio track.');
+        return;
+      }
+      await refreshState();
+      setNotice('Audio track deleted from library and storage.');
+    },
+    [refreshState]
+  );
+
+  const deletePost = React.useCallback(
+    async (postId: string) => {
+      const res = await fetch(`/api/posts/${postId}`, { method: 'DELETE' });
+      if (!res.ok) {
+        setNotice('Failed to delete post.');
+        return;
+      }
+      await refreshState();
+      setNotice('Post and rendered audio variants deleted.');
+    },
+    [refreshState]
+  );
+
+  const deleteTarget = React.useCallback(
+    async (targetId: string) => {
+      const res = await fetch(`/api/posts/targets/${targetId}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        setNotice('Failed to delete target.');
+        return;
+      }
+      await refreshState();
+      setNotice('Target and rendered audio variant deleted.');
     },
     [refreshState]
   );
@@ -299,6 +343,9 @@ export function AppStateProvider({
       refreshState,
       importFromKit,
       deleteMedia,
+      deleteMusic,
+      deletePost,
+      deleteTarget,
       retryTarget,
       rescheduleTarget,
       cancelTarget,
@@ -321,6 +368,9 @@ export function AppStateProvider({
       refreshState,
       importFromKit,
       deleteMedia,
+      deleteMusic,
+      deletePost,
+      deleteTarget,
       retryTarget,
       rescheduleTarget,
       cancelTarget,

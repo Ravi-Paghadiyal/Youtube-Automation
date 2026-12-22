@@ -14,6 +14,14 @@ const targetSchema = z.object({
   publishNow: z.boolean().default(true),
   audioMode: z.enum(['original', 'mix', 'ig_library']).default('original'),
   musicTrackId: z.string().optional(),
+  igAudioId: z.string().optional(),
+  audioStartSec: z.number().min(0).default(0),
+  audioEndSec: z.number().positive().optional(),
+  fadeInSec: z.number().min(0).max(15).default(1),
+  fadeOutSec: z.number().min(0).max(15).default(1.5),
+  ducking: z.boolean().default(true),
+  audioVolume: z.number().int().min(0).max(100).default(35),
+  videoVolume: z.number().int().min(0).max(100).default(100),
   ytTitle: z.string().max(100).optional(),
   ytDescription: z.string().optional(),
   ytTags: z.array(z.string()).optional(),
@@ -59,7 +67,7 @@ export async function POST(request: Request) {
     );
   }
 
-  // Enforce music license guard per platform
+  // Enforce music license guard per platform (copyrighted is allowed with warning)
   const trackIds = parsed.data.targets
     .map((t) => t.musicTrackId)
     .filter((id): id is string => Boolean(id));
@@ -69,7 +77,7 @@ export async function POST(request: Request) {
     });
     const trackById = new Map(tracks.map((t) => [t.id, t]));
     for (const target of parsed.data.targets) {
-      if (!target.musicTrackId) continue;
+      if (!target.musicTrackId || target.audioMode !== 'mix') continue;
       const track = trackById.get(target.musicTrackId);
       if (!track || !track.allowedPlatforms.includes(target.platform)) {
         return NextResponse.json(
@@ -82,7 +90,6 @@ export async function POST(request: Request) {
     }
   }
 
-  // Check daily platform quota before creating/queuing
   const ytCount = parsed.data.targets.filter((t) => t.platform === 'youtube').length;
   const igExternalIds = parsed.data.targets
     .filter((t) => t.platform === 'instagram')
@@ -111,7 +118,15 @@ export async function POST(request: Request) {
           status: t.publishNow ? 'uploading' : t.status,
           currentStep: t.publishNow ? 'queued' : null,
           audioMode: t.audioMode,
-          musicTrackId: t.musicTrackId ?? null,
+          musicTrackId: t.audioMode === 'mix' ? t.musicTrackId ?? null : null,
+          igAudioId: t.audioMode === 'ig_library' ? t.igAudioId ?? null : null,
+          audioStartSec: t.audioStartSec,
+          audioEndSec: t.audioEndSec ?? null,
+          fadeInSec: t.fadeInSec,
+          fadeOutSec: t.fadeOutSec,
+          ducking: t.ducking,
+          audioVolume: t.audioVolume,
+          videoVolume: t.videoVolume,
           optionsJson: {
             ytTitle: t.ytTitle,
             ytDescription: t.ytDescription,
@@ -128,7 +143,6 @@ export async function POST(request: Request) {
     include: { targets: true },
   });
 
-  // Enqueue immediate publish targets onto BullMQ
   for (let i = 0; i < post.targets.length; i += 1) {
     const dbTarget = post.targets[i];
     const reqTarget = parsed.data.targets[i];

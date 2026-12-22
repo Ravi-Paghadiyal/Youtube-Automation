@@ -45,6 +45,7 @@ enum LicenseType {
   youtube_cc_by
   meta_sound_collection
   ig_library
+  copyrighted
 }
 
 model User {
@@ -143,6 +144,11 @@ model PostTarget {
   audioMode          AudioMode     @default(original) @map("audio_mode")
   musicTrackId       String?       @map("music_track_id")
   igAudioId          String?       @map("ig_audio_id")
+  audioStartSec      Float         @default(0) @map("audio_start_sec")
+  audioEndSec        Float?        @map("audio_end_sec")
+  fadeInSec          Float         @default(1) @map("fade_in_sec")
+  fadeOutSec         Float         @default(1.5) @map("fade_out_sec")
+  ducking            Boolean       @default(true)
   audioVolume        Int           @default(100) @map("audio_volume")
   videoVolume        Int           @default(100) @map("video_volume")
   renderedVariantKey String?       @map("rendered_variant_key")

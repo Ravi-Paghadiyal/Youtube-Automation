@@ -18,7 +18,8 @@ export type LicenseType =
   | 'youtube_standard'
   | 'youtube_cc_by'
   | 'meta_sound_collection'
-  | 'ig_library';
+  | 'ig_library'
+  | 'copyrighted';
 
 export interface SocialAccount {
   id: string;
@@ -90,6 +91,15 @@ export interface PostTarget {
   attempts: number;
   audioMode: AudioMode;
   musicTrackId?: string;
+  igAudioId?: string;
+  audioStartSec?: number;
+  audioEndSec?: number;
+  fadeInSec?: number;
+  fadeOutSec?: number;
+  ducking?: boolean;
+  audioVolume?: number;
+  videoVolume?: number;
+  renderedVariantKey?: string;
   ytTitle?: string;
   ytDescription?: string;
   ytPrivacy?: 'private' | 'unlisted' | 'public';

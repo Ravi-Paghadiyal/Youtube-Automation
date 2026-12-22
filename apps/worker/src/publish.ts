@@ -5,11 +5,17 @@ import {
   encryptToken,
   prisma,
   type MediaAsset,
+  type MusicTrack,
   type Post,
   type PostTarget,
   type SocialAccount,
 } from '@autopost/db';
-import { getObjectBlob, getObjectReadStream } from '@autopost/storage';
+import {
+  getObjectBlob,
+  getObjectReadStream,
+  getObjectStat,
+} from '@autopost/storage';
+import { mixVideoWithMusic } from './audio-mix.js';
 import { logger } from './logger.js';
 import { isInvalidGrantError } from './token-refresh.js';
 
@@ -19,6 +25,7 @@ const YOUTUBE_DAILY_UNITS_MAX = 10000;
 export interface PublishTargetWithRelations extends PostTarget {
   post: Post & { media: MediaAsset };
   account: SocialAccount;
+  musicTrack?: MusicTrack | null;
 }
 
 export interface YouTubeUploadParams {
@@ -39,6 +46,8 @@ export interface PublishDeps {
     newAccessToken?: string;
     newExpiryDate?: number;
   }>;
+  mixAudio?: typeof mixVideoWithMusic;
+  getStat?: typeof getObjectStat;
   getReadStream?: (storageKey: string) => Promise<Readable>;
   getBlob?: (
     storageKey: string,
@@ -126,6 +135,61 @@ async function incrementQuota(params: {
   });
 }
 
+async function resolveTargetVideoStorageKey(
+  target: PublishTargetWithRelations,
+  deps: PublishDeps
+): Promise<string> {
+  if (target.audioMode !== 'mix' || !target.musicTrack) {
+    return target.post.media.storageKey;
+  }
+
+  // Reuse cached rendered variant if it still exists
+  const statFn = deps.getStat ?? getObjectStat;
+  if (target.renderedVariantKey) {
+    const exists = await statFn(target.renderedVariantKey).catch(() => null);
+    if (exists && exists.sizeBytes > 0) {
+      return target.renderedVariantKey;
+    }
+  }
+
+  await prisma.postTarget.update({
+    where: { id: target.id },
+    data: {
+      status: 'processing',
+      currentStep: 'audio_mixing',
+    },
+  });
+
+  const mixFn = deps.mixAudio ?? mixVideoWithMusic;
+  const variantKey = await mixFn({
+    targetId: target.id,
+    videoStorageKey: target.post.media.storageKey,
+    audioStorageKey: target.musicTrack.fileKey,
+    startSec: target.audioStartSec,
+    endSec: target.audioEndSec,
+    songVolume: target.audioVolume,
+    videoVolume: target.videoVolume,
+    fadeInSec: target.fadeInSec,
+    fadeOutSec: target.fadeOutSec,
+    ducking: target.ducking,
+    fallbackDurationSec: target.post.media.durationSec,
+  });
+
+  await prisma.postTarget.update({
+    where: { id: target.id },
+    data: { renderedVariantKey: variantKey },
+  });
+
+  await writeJobLog({
+    targetId: target.id,
+    action: 'audio_mix',
+    status: 'ok',
+    message: `Mixed track "${target.musicTrack.title}" into ${variantKey}.`,
+  });
+
+  return variantKey;
+}
+
 async function defaultUploadYouTube(params: YouTubeUploadParams) {
   const clientId = process.env.YT_CLIENT_ID?.trim();
   const clientSecret = process.env.YT_CLIENT_SECRET?.trim();
@@ -184,7 +248,6 @@ async function publishYouTubeTarget(
   target: PublishTargetWithRelations,
   deps: PublishDeps
 ): Promise<PublishTargetWithRelations['status']> {
-  // Idempotent resume: if video ID is already saved, never upload twice
   if (target.platformVideoId) {
     const permalink = target.permalink || `https://youtu.be/${target.platformVideoId}`;
     await prisma.postTarget.update({
@@ -225,6 +288,8 @@ async function publishYouTubeTarget(
     );
   }
 
+  const effectiveStorageKey = await resolveTargetVideoStorageKey(target, deps);
+
   await prisma.postTarget.update({
     where: { id: target.id },
     data: {
@@ -260,7 +325,7 @@ async function publishYouTubeTarget(
   const uploadFn = deps.uploadYouTube ?? defaultUploadYouTube;
 
   try {
-    const stream = await readStreamFn(target.post.media.storageKey);
+    const stream = await readStreamFn(effectiveStorageKey);
     const result = await uploadFn({
       accessToken,
       refreshToken,
@@ -365,7 +430,6 @@ async function publishInstagramTarget(
   const igUserId = target.account.externalId;
   const accessToken = decryptToken(target.account.accessTokenEnc);
 
-  // Idempotent resume Step 3: if igMediaId already exists, only fetch permalink if needed
   if (target.igMediaId) {
     let permalink = target.permalink;
     if (!permalink) {
@@ -417,7 +481,6 @@ async function publishInstagramTarget(
 
   let containerId = target.igContainerId;
 
-  // Idempotent Step 1 + 2: only create container & upload binary if igContainerId is not saved yet
   if (!containerId) {
     const quotaResp = await igGraphRequest<{
       data?: Array<{ config?: { quota_total?: number }; quota_usage?: number }>;
@@ -436,6 +499,8 @@ async function publishInstagramTarget(
       );
     }
 
+    const effectiveStorageKey = await resolveTargetVideoStorageKey(target, deps);
+
     await prisma.postTarget.update({
       where: { id: target.id },
       data: {
@@ -444,18 +509,28 @@ async function publishInstagramTarget(
       },
     });
 
+    const containerBody: Record<string, unknown> = {
+      media_type: 'REELS',
+      upload_type: 'resumable',
+      caption: fullCaption,
+      share_to_feed: shareToFeed,
+    };
+
+    if (target.audioMode === 'ig_library' && target.igAudioId) {
+      containerBody.audio_configuration = {
+        audio_id: target.igAudioId,
+        audio_volume: target.audioVolume,
+        video_volume: target.videoVolume,
+      };
+    }
+
     const container = await igGraphRequest<{ id?: string; uri?: string }>(
       fetchFn,
       `${baseUrl}/${igUserId}/media`,
       accessToken,
       {
         method: 'POST',
-        body: JSON.stringify({
-          media_type: 'REELS',
-          upload_type: 'resumable',
-          caption: fullCaption,
-          share_to_feed: shareToFeed,
-        }),
+        body: JSON.stringify(containerBody),
       }
     );
 
@@ -489,14 +564,11 @@ async function publishInstagramTarget(
       message: `Created resumable container ${containerId}.`,
     });
 
-    const mimeType = target.post.media.storageKey.toLowerCase().endsWith('.mov')
+    const mimeType = effectiveStorageKey.toLowerCase().endsWith('.mov')
       ? 'video/quicktime'
       : 'video/mp4';
     const getBlobFn = deps.getBlob ?? getObjectBlob;
-    const { sizeBytes, blob } = await getBlobFn(
-      target.post.media.storageKey,
-      mimeType
-    );
+    const { sizeBytes, blob } = await getBlobFn(effectiveStorageKey, mimeType);
 
     const uploadResp = await fetchFn(uploadUrl.toString(), {
       method: 'POST',
@@ -531,7 +603,6 @@ async function publishInstagramTarget(
     });
   }
 
-  // Step 3: Poll container until FINISHED
   const maxAttempts = deps.maxPollAttempts ?? 60;
   const pollMs = deps.pollIntervalMs ?? 5000;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -562,7 +633,6 @@ async function publishInstagramTarget(
     await sleep(pollMs);
   }
 
-  // Step 4: Publish container
   const published = await igGraphRequest<{ id?: string }>(
     fetchFn,
     `${baseUrl}/${igUserId}/media_publish`,
@@ -585,7 +655,6 @@ async function publishInstagramTarget(
     },
   });
 
-  // Step 5: Fetch permalink
   const details = await igGraphRequest<{ id?: string; permalink?: string }>(
     fetchFn,
     `${baseUrl}/${igMediaId}?fields=id,permalink`,
@@ -628,6 +697,7 @@ export async function publishTargetById(
     include: {
       post: { include: { media: true } },
       account: true,
+      musicTrack: true,
     },
   });
 

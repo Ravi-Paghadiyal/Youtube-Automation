@@ -308,4 +308,142 @@ describe('Phase 3 idempotent publishers', () => {
     expect(getBlob).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
+
+  it('mixes per-target audio variant and caches renderedVariantKey before YouTube upload', async () => {
+    const base = makeBaseTarget();
+    const target = makeBaseTarget({
+      audioMode: 'mix',
+      musicTrackId: 'trk-01',
+      audioStartSec: 12,
+      audioEndSec: 42,
+      fadeInSec: 1,
+      fadeOutSec: 2,
+      ducking: true,
+      audioVolume: 30,
+      videoVolume: 100,
+      musicTrack: {
+        id: 'trk-01',
+        title: 'Monsoon Lanterns',
+        artist: 'Studio',
+        fileKey: 'music/monsoon.mp3',
+        source: 'Own / Studio',
+        licenseType: 'own',
+        allowedPlatforms: ['youtube', 'instagram'],
+        attributionText: null,
+        durationSec: 65,
+        bpm: 84,
+        notes: null,
+        createdAt: new Date(),
+      },
+      account: base.account,
+    });
+
+    vi.spyOn(prisma.postTarget, 'findUnique').mockResolvedValue(target as never);
+    const updateSpy = vi
+      .spyOn(prisma.postTarget, 'update')
+      .mockResolvedValue(target as never);
+    vi.spyOn(prisma.quotaUsage, 'findUnique').mockResolvedValue(null);
+    vi.spyOn(prisma.quotaUsage, 'upsert').mockResolvedValue({} as never);
+    vi.spyOn(prisma.jobLog, 'create').mockResolvedValue({} as never);
+
+    const mixAudio = vi.fn().mockResolvedValue('variants/tgt-1.mp4');
+    const getReadStream = vi
+      .fn()
+      .mockResolvedValue(Readable.from(Buffer.from('mixed-variant')));
+    const uploadYouTube = vi.fn().mockResolvedValue({ videoId: 'yt_mixed_1' });
+
+    await publishTargetById('tgt-1', {
+      mixAudio,
+      getReadStream,
+      uploadYouTube,
+    });
+
+    expect(mixAudio).toHaveBeenCalledWith(
+      expect.objectContaining({
+        targetId: 'tgt-1',
+        videoStorageKey: 'uploads/chai.mp4',
+        audioStorageKey: 'music/monsoon.mp3',
+        startSec: 12,
+        endSec: 42,
+        ducking: true,
+      })
+    );
+    expect(getReadStream).toHaveBeenCalledWith('variants/tgt-1.mp4');
+    expect(updateSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ renderedVariantKey: 'variants/tgt-1.mp4' }),
+      })
+    );
+  });
+
+  it('sends audio_configuration when Instagram target uses ig_library mode', async () => {
+    const base = makeBaseTarget();
+    const target = makeBaseTarget({
+      platform: 'instagram',
+      audioMode: 'ig_library',
+      igAudioId: '17901234567890',
+      audioVolume: 25,
+      videoVolume: 100,
+      optionsJson: { igCaption: 'IG Audio API test', igShareToFeed: true },
+      account: {
+        ...base.account,
+        platform: 'instagram',
+        externalId: '17841400999',
+        accessTokenEnc: encryptToken('ig-page-secret-tok'),
+        refreshTokenEnc: null,
+      },
+    });
+
+    vi.spyOn(prisma.postTarget, 'findUnique').mockResolvedValue(target as never);
+    vi.spyOn(prisma.postTarget, 'update').mockResolvedValue(target as never);
+    vi.spyOn(prisma.quotaUsage, 'upsert').mockResolvedValue({} as never);
+    vi.spyOn(prisma.jobLog, 'create').mockResolvedValue({} as never);
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ data: [{ config: { quota_total: 50 }, quota_usage: 0 }] }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: 'cont_audio_1',
+            uri: 'https://rupload.facebook.com/ig-api-upload/v27.0/cont_audio_1',
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true }), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 'cont_audio_1', status_code: 'FINISHED' }), {
+          status: 200,
+        })
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'ig_med_1' }), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ id: 'ig_med_1', permalink: 'https://www.instagram.com/reel/A1/' }),
+          { status: 200 }
+        )
+      );
+
+    await publishTargetById('tgt-1', {
+      fetchFn: fetchMock as unknown as typeof fetch,
+      getBlob: async () => ({
+        sizeBytes: 5,
+        blob: new Blob(['bytes'], { type: 'video/mp4' }),
+      }),
+      pollIntervalMs: 0,
+    });
+
+    const containerCallBody = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+    expect(containerCallBody.audio_configuration).toEqual({
+      audio_id: '17901234567890',
+      audio_volume: 25,
+      video_volume: 100,
+    });
+  });
 });

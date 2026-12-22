@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@autopost/db';
+import { deleteStoredObject } from '@autopost/storage';
 import { z } from 'zod';
 import { auth } from '@/auth';
 import { enqueuePublishTarget } from '@/lib/queue';
@@ -59,6 +60,32 @@ export async function PATCH(
         status: existing.status === 'draft' ? 'scheduled' : existing.status,
       },
     });
+  }
+
+  return NextResponse.json({ ok: true });
+}
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ targetId: string }> }
+) {
+  const session = await auth();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const { targetId } = await context.params;
+  const existing = await prisma.postTarget.findFirst({
+    where: { id: targetId, post: { createdById: session.user.id } },
+  });
+  if (!existing) {
+    return NextResponse.json({ error: 'Target not found' }, { status: 404 });
+  }
+
+  await prisma.postTarget.delete({ where: { id: targetId } });
+
+  if (existing.renderedVariantKey) {
+    await deleteStoredObject(existing.renderedVariantKey).catch(() => {});
   }
 
   return NextResponse.json({ ok: true });

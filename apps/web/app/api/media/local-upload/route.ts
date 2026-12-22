@@ -26,8 +26,8 @@ export async function PUT(request: Request) {
   let safeKey: string;
   try {
     safeKey = assertSafeStorageKey(rawKey);
-    if (!safeKey.startsWith('uploads/')) {
-      throw new Error('Must upload into uploads/ prefix');
+    if (!safeKey.startsWith('uploads/') && !safeKey.startsWith('music/')) {
+      throw new Error('Must upload into uploads/ or music/ prefix');
     }
   } catch {
     return NextResponse.json({ error: 'Invalid upload key' }, { status: 400 });

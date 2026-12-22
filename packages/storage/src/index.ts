@@ -255,3 +255,50 @@ export async function deleteStoredObject(storageKey: string): Promise<void> {
     new DeleteObjectCommand({ Bucket: cfg.bucket, Key: safeKey })
   );
 }
+
+export async function downloadObjectToFile(
+  storageKey: string,
+  destPath: string
+): Promise<void> {
+  const safeKey = assertSafeStorageKey(storageKey);
+  await fsp.mkdir(path.dirname(destPath), { recursive: true });
+  if (getStorageDriver() === 'local') {
+    await fsp.copyFile(getLocalFilePath(safeKey), destPath);
+    return;
+  }
+  const stream = await getObjectReadStream(safeKey);
+  await new Promise<void>((resolve, reject) => {
+    const out = fs.createWriteStream(destPath);
+    stream.on('error', reject);
+    out.on('error', reject);
+    out.on('finish', () => resolve());
+    stream.pipe(out);
+  });
+}
+
+export async function uploadObjectFromFile(
+  storageKey: string,
+  srcPath: string,
+  contentType = 'video/mp4'
+): Promise<number> {
+  const safeKey = assertSafeStorageKey(storageKey);
+  const stat = await fsp.stat(srcPath);
+  if (getStorageDriver() === 'local') {
+    const destPath = getLocalFilePath(safeKey);
+    await fsp.mkdir(path.dirname(destPath), { recursive: true });
+    await fsp.copyFile(srcPath, destPath);
+    return stat.size;
+  }
+  const cfg = getR2Config();
+  const client = createR2Client(cfg);
+  await client.send(
+    new PutObjectCommand({
+      Bucket: cfg.bucket,
+      Key: safeKey,
+      Body: fs.createReadStream(srcPath),
+      ContentType: contentType,
+      ContentLength: stat.size,
+    })
+  );
+  return stat.size;
+}

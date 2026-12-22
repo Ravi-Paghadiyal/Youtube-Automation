@@ -13,13 +13,30 @@ export async function DELETE(
   }
 
   const { id } = await context.params;
-  const asset = await prisma.mediaAsset.findUnique({ where: { id } });
+  const asset = await prisma.mediaAsset.findUnique({
+    where: { id },
+    include: {
+      posts: {
+        include: { targets: true },
+      },
+    },
+  });
   if (!asset) {
     return NextResponse.json({ error: 'Media not found' }, { status: 404 });
   }
 
+  const variantKeys = asset.posts.flatMap((p) =>
+    p.targets
+      .map((t) => t.renderedVariantKey)
+      .filter((key): key is string => Boolean(key))
+  );
+
   await prisma.mediaAsset.delete({ where: { id } });
-  await deleteStoredObject(asset.storageKey).catch(() => {});
+
+  await Promise.all([
+    deleteStoredObject(asset.storageKey).catch(() => {}),
+    ...variantKeys.map((key) => deleteStoredObject(key).catch(() => {})),
+  ]);
 
   return NextResponse.json({ ok: true });
 }
