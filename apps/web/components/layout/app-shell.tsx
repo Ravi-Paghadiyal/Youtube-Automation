@@ -20,6 +20,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { ImportKitDialog } from '@/components/import-kit-dialog';
 import { useAppState } from '@/components/app-state';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -44,7 +45,7 @@ export function AppShell({
   userEmail?: string | null;
 }) {
   const pathname = usePathname();
-  const { notice, clearNotice } = useAppState();
+  const { notice, clearNotice, kitDialogOpen, closeKitDialog } = useAppState();
   const [openForPath, setOpenForPath] = React.useState<string | null>(null);
   const mobileOpen = openForPath === pathname;
 
@@ -198,6 +199,7 @@ export function AppShell({
             </div>
           )}
           {children}
+          <ImportKitDialog open={kitDialogOpen} onClose={closeKitDialog} />
         </main>
       </div>
     </div>

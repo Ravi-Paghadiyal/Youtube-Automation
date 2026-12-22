@@ -22,7 +22,9 @@ official APIs.
 | **Library** | Upload 9:16 videos up to 512 MB with a progress bar, preview them in the browser, and delete them. |
 | **Composer** | Separate title, description, tags, privacy, category and AI-content label for YouTube; caption and hashtags for Instagram. |
 | **Music** | Upload your own songs, play the song to find the part you want, press **Use from here** to pick it, and see a coverage bar that shows whether the song covers the whole video. ffmpeg mixes it in with fades, ducking under the voice and −14 LUFS loudness. YouTube and Instagram can each get a different song. |
-| **Scheduler** | Post now, use the next slot, or pick a date and time (shown in IST with AM/PM). Jobs are delayed BullMQ jobs; dragging a post on the calendar reschedules it. |
+| **Scheduler** | Post now, use the next best-time slot, or pick a date and time (shown in IST 12-hour AM/PM). Jobs are delayed BullMQ jobs; dragging a post on the calendar reschedules it. |
+| **Kit & Autopilot** | Reads finished MP4s + `script.json` from `KIT_DIR` at runtime (never copies kit files into this repo), dedupes by size + mtime (`New` vs `Updated`), defaults YouTube AI label ON, and optionally drafts/auto-schedules renders per quota & daily cap (`autopilotApproveFirst` defaults on). |
+| **Analytics** | Worker syncs YouTube `statistics` and Instagram insights (`views, reach, likes, comments, saved, shares`) every 6 hours, compares snapshots nearest ~24h and ~72h, and learns the top 2 median slots + ~20% explore slot per account (gracefully falling back to own results when `online_followers` is unavailable). |
 | **Reliability** | Each target is tried 3 times with exponential backoff before it is marked failed (with a Retry button). Retries resume from the last saved platform ID, so a retry never creates a duplicate post. When the worker restarts, posts it missed by up to 2 hours run late and older ones are marked failed. |
 | **Quotas** | Checks YouTube's 10,000 units/day (about 6 uploads) and Instagram's 50 posts/24 h before it accepts a post. |
 | **Dashboard** | Scheduled, published and failed counts, the upcoming queue, account health and the quota meter. Pages update live (every 4 s while a post is publishing or about to, otherwise every 15 s, and as soon as you return to the tab); no refresh needed. |
@@ -190,8 +192,8 @@ PLAN.md       Full analysis and phase plan
 - [x] Phase 5: Deploy setup (Dockerfiles, migrations, privacy and terms pages); the live Railway deploy is still to do
 - [x] Phase 7: Music (song upload, pick the part by ear, per-platform mix with ffmpeg)
 - [ ] Instagram live connection (waiting on the Meta developer account)
-- [ ] Phase 6: Import finished renders automatically and post them on autopilot
-- [ ] Phase 8: Analytics and a best-time engine that learns from each account's results
+- [x] Phase 6: Import finished renders automatically and post them on autopilot
+- [x] Phase 8: Analytics and a best-time engine that learns from each account's results
 - [ ] Submit the YouTube API compliance audit (after the live deploy)
 
 ---

@@ -273,7 +273,7 @@ export default function SettingsPage() {
                 }
                 className="h-5 w-5 accent-[#111111]"
               />
-              Enable autopilot for fresh kit renders (Phase 6)
+              Enable autopilot for fresh kit renders
             </label>
 
             <label className="nb-card-sm flex min-h-[48px] cursor-pointer items-center gap-3 bg-[#FFF6E5] p-3 text-sm font-bold">
@@ -285,8 +285,31 @@ export default function SettingsPage() {
                 }
                 className="h-5 w-5 accent-[#111111]"
               />
-              Require manual approval before scheduling
+              Require manual approval before scheduling (drafts)
             </label>
+
+            <div>
+              <Label htmlFor="autopilot-max-per-day" className="mb-1.5">
+                Max autopilot posts per account / day
+              </Label>
+              <Input
+                id="autopilot-max-per-day"
+                type="number"
+                min={1}
+                max={20}
+                value={form.autopilotMaxPerDay}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    autopilotMaxPerDay: Math.max(
+                      1,
+                      Math.min(20, Number(e.target.value) || 2)
+                    ),
+                  })
+                }
+                className="font-mono"
+              />
+            </div>
           </CardContent>
         </Card>
       </div>

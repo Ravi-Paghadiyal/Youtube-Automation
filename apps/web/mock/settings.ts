@@ -13,6 +13,7 @@ export const MOCK_SETTINGS: AppSettings = {
   alertsEmailAddress: 'ops@example.com',
   autopilotEnabled: true,
   autopilotApproveFirst: true,
+  autopilotMaxPerDay: 2,
   missedJobPolicy: 'run_late',
   missedGraceMinutes: 120,
 };

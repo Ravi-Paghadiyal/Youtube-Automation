@@ -7,9 +7,12 @@ import type {
   HeatmapCell,
   MediaAsset,
   MusicTrack,
+  PerAccountMetric,
   PostRecord,
   PostTarget,
+  RecommendedSlotClientSummary,
   SocialAccount,
+  TopPostMetric,
 } from '@/lib/types';
 
 export interface HydratedClientState {
@@ -20,6 +23,9 @@ export interface HydratedClientState {
   settings: AppSettings;
   dailyMetrics: DailyMetricPoint[];
   heatmap: HeatmapCell[];
+  topPosts?: TopPostMetric[];
+  perAccountMetrics?: PerAccountMetric[];
+  recommendedSlots?: RecommendedSlotClientSummary[];
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -35,6 +41,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   alertsEmailAddress: '',
   autopilotEnabled: false,
   autopilotApproveFirst: true,
+  autopilotMaxPerDay: 2,
   missedJobPolicy: 'run_late',
   missedGraceMinutes: 120,
 };
@@ -60,11 +67,18 @@ interface AppStateContextValue {
   settings: AppSettings;
   dailyMetrics: DailyMetricPoint[];
   heatmap: HeatmapCell[];
+  topPosts: TopPostMetric[];
+  perAccountMetrics: PerAccountMetric[];
+  recommendedSlots: RecommendedSlotClientSummary[];
+  kitDialogOpen: boolean;
+  openKitDialog: () => void;
+  closeKitDialog: () => void;
   notice: string | null;
   clearNotice: () => void;
   showNotice: (msg: string) => void;
   refreshState: () => Promise<void>;
   importFromKit: () => void;
+  syncAnalytics: () => Promise<void>;
   deleteMedia: (mediaId: string) => Promise<void>;
   deleteMusic: (trackId: string) => Promise<void>;
   deletePost: (postId: string) => Promise<void>;
@@ -112,6 +126,16 @@ export function AppStateProvider({
   const [heatmap, setHeatmap] = React.useState<HeatmapCell[]>(
     initialState?.heatmap ?? []
   );
+  const [topPosts, setTopPosts] = React.useState<TopPostMetric[]>(
+    initialState?.topPosts ?? []
+  );
+  const [perAccountMetrics, setPerAccountMetrics] = React.useState<
+    PerAccountMetric[]
+  >(initialState?.perAccountMetrics ?? []);
+  const [recommendedSlots, setRecommendedSlots] = React.useState<
+    RecommendedSlotClientSummary[]
+  >(initialState?.recommendedSlots ?? []);
+  const [kitDialogOpen, setKitDialogOpen] = React.useState(false);
   const [notice, setNotice] = React.useState<string | null>(null);
 
   const showNotice = React.useCallback((msg: string) => {
@@ -133,6 +157,9 @@ export function AppStateProvider({
     setSettings(data.settings);
     setDailyMetrics(data.dailyMetrics);
     setHeatmap(data.heatmap);
+    setTopPosts(data.topPosts ?? []);
+    setPerAccountMetrics(data.perAccountMetrics ?? []);
+    setRecommendedSlots(data.recommendedSlots ?? []);
   }, []);
 
   const hasActiveTargets = posts.some((p) =>
@@ -172,11 +199,29 @@ export function AppStateProvider({
     };
   }, [fastPoll, refreshState]);
 
-  const importFromKit = React.useCallback(() => {
-    setNotice(
-      'Kit render import is scheduled for Phase 6 (reads KIT_DIR renders into PostgreSQL & storage).'
-    );
+  const openKitDialog = React.useCallback(() => {
+    setKitDialogOpen(true);
   }, []);
+
+  const closeKitDialog = React.useCallback(() => {
+    setKitDialogOpen(false);
+  }, []);
+
+  const importFromKit = React.useCallback(() => {
+    setKitDialogOpen(true);
+  }, []);
+
+  const syncAnalytics = React.useCallback(async () => {
+    const res = await fetch('/api/analytics/sync', { method: 'POST' });
+    if (!res.ok) {
+      setNotice('Failed to queue analytics sync.');
+      return;
+    }
+    setNotice('Metrics sync queued — results will appear shortly.');
+    setTimeout(() => {
+      void refreshState();
+    }, 1500);
+  }, [refreshState]);
 
   const deleteMedia = React.useCallback(
     async (mediaId: string) => {
@@ -363,11 +408,18 @@ export function AppStateProvider({
       settings,
       dailyMetrics,
       heatmap,
+      topPosts,
+      perAccountMetrics,
+      recommendedSlots,
+      kitDialogOpen,
+      openKitDialog,
+      closeKitDialog,
       notice,
       clearNotice,
       showNotice,
       refreshState,
       importFromKit,
+      syncAnalytics,
       deleteMedia,
       deleteMusic,
       deletePost,
@@ -388,11 +440,18 @@ export function AppStateProvider({
       settings,
       dailyMetrics,
       heatmap,
+      topPosts,
+      perAccountMetrics,
+      recommendedSlots,
+      kitDialogOpen,
+      openKitDialog,
+      closeKitDialog,
       notice,
       clearNotice,
       showNotice,
       refreshState,
       importFromKit,
+      syncAnalytics,
       deleteMedia,
       deleteMusic,
       deletePost,

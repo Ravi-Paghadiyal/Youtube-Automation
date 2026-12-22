@@ -1,12 +1,21 @@
 import { computeTokenHealth, prisma } from '@autopost/db';
+import {
+  buildBestTimeHeatmap,
+  computeAccountSlotRecommendation,
+  pickComparisonSnapshots,
+  type TargetMetricInput,
+} from './best-time';
 import type {
   AppSettings,
   DailyMetricPoint,
   HeatmapCell,
   MediaAsset,
   MusicTrack,
+  PerAccountMetric,
   PostRecord,
+  RecommendedSlotClientSummary,
   SocialAccount,
+  TopPostMetric,
 } from './types';
 
 function getInitials(name: string): string {
@@ -37,6 +46,9 @@ export interface HydratedState {
   settings: AppSettings;
   dailyMetrics: DailyMetricPoint[];
   heatmap: HeatmapCell[];
+  topPosts: TopPostMetric[];
+  perAccountMetrics: PerAccountMetric[];
+  recommendedSlots: RecommendedSlotClientSummary[];
 }
 
 export async function loadAppStateFromDb(): Promise<HydratedState> {
@@ -50,13 +62,19 @@ export async function loadAppStateFromDb(): Promise<HydratedState> {
     rawMusic,
     rawSettings,
     rawQuota,
-    rawMetrics,
     rawHeatmap,
   ] = await Promise.all([
     prisma.socialAccount.findMany({ orderBy: [{ platform: 'asc' }, { createdAt: 'asc' }] }),
     prisma.mediaAsset.findMany({ orderBy: { createdAt: 'desc' } }),
     prisma.post.findMany({
-      include: { targets: { orderBy: { scheduledAt: 'asc' } } },
+      include: {
+        targets: {
+          include: {
+            metrics: { orderBy: { hoursSincePublish: 'asc' } },
+          },
+          orderBy: { scheduledAt: 'asc' },
+        },
+      },
       orderBy: { createdAt: 'desc' },
     }),
     prisma.musicTrack.findMany({ orderBy: { createdAt: 'asc' } }),
@@ -64,7 +82,6 @@ export async function loadAppStateFromDb(): Promise<HydratedState> {
     prisma.quotaUsage.findMany({
       where: { dateKey: { in: [todayPacific, todayUtc] } },
     }),
-    prisma.metric.findMany({ orderBy: { capturedAt: 'asc' }, take: 60 }),
     prisma.audienceActivity.findMany(),
   ]);
 
@@ -226,28 +243,184 @@ export async function loadAppStateFromDb(): Promise<HydratedState> {
     alertsEmailAddress: rawSettings?.alertsEmailAddress ?? '',
     autopilotEnabled: rawSettings?.autopilotEnabled ?? false,
     autopilotApproveFirst: rawSettings?.autopilotApproveFirst ?? true,
+    autopilotMaxPerDay: rawSettings?.autopilotMaxPerDay ?? 2,
     missedJobPolicy:
       rawSettings?.missedJobPolicy === 'mark_failed' ? 'mark_failed' : 'run_late',
     missedGraceMinutes: rawSettings?.missedGraceMinutes ?? 120,
   };
 
-  const dailyMetrics: DailyMetricPoint[] = rawMetrics.map((m) => ({
-    dateLabel: new Intl.DateTimeFormat('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      day: '2-digit',
-      month: 'short',
-    }).format(m.capturedAt),
-    youtubeViews: m.views,
-    instagramViews: m.reach,
-    likes: m.likes,
-    shares: m.shares,
-  }));
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
+  const targetMetricInputs: TargetMetricInput[] = [];
+  const topPosts: TopPostMetric[] = [];
+  const accountAgg = new Map<string, PerAccountMetric>();
 
-  const heatmap: HeatmapCell[] = rawHeatmap.map((h) => ({
-    weekday: h.weekday,
-    hourIst: h.hourIst,
-    score: h.value,
-  }));
+  for (const acc of accounts) {
+    accountAgg.set(acc.id, {
+      accountId: acc.id,
+      accountName: acc.name,
+      accountHandle: acc.handle,
+      platform: acc.platform,
+      publishedCount: 0,
+      views: 0,
+      reach: 0,
+      likes: 0,
+      comments: 0,
+      shares: 0,
+      saves: 0,
+    });
+  }
+
+  const dailyBuckets = new Map<
+    string,
+    {
+      sortTs: number;
+      dateLabel: string;
+      youtubeViews: number;
+      instagramViews: number;
+      likes: number;
+      shares: number;
+      byAccount: Record<string, { views: number; reach: number; likes: number; shares: number }>;
+    }
+  >();
+
+  for (const post of rawPosts) {
+    for (const target of post.targets) {
+      const acc = accountById.get(target.accountId);
+      const agg = accountAgg.get(target.accountId);
+      if (target.status === 'published' && agg) {
+        agg.publishedCount += 1;
+      }
+
+      if (target.metrics.length === 0) continue;
+
+      targetMetricInputs.push({
+        id: target.id,
+        accountId: target.accountId,
+        platform: target.platform,
+        scheduledAt: target.scheduledAt,
+        metrics: target.metrics,
+      });
+
+      const { latest, near24h, near72h } = pickComparisonSnapshots(target.metrics);
+      const primary = latest ?? near72h ?? near24h;
+      if (!primary) continue;
+
+      if (agg) {
+        agg.views += primary.views;
+        agg.reach += primary.reach;
+        agg.likes += primary.likes;
+        agg.comments += primary.comments;
+        agg.shares += primary.shares;
+        agg.saves += primary.saves;
+      }
+
+      topPosts.push({
+        postId: post.id,
+        targetId: target.id,
+        title: post.title,
+        platform: target.platform,
+        accountId: target.accountId,
+        accountHandle: acc?.handle ?? target.accountId,
+        scheduledAtUtc: target.scheduledAt.toISOString(),
+        permalink: target.permalink ?? undefined,
+        views: primary.views,
+        reach: primary.reach,
+        likes: primary.likes,
+        comments: primary.comments,
+        shares: primary.shares,
+        saves: primary.saves,
+        views24h: near24h ? near24h.views : null,
+        hours24h: near24h ? near24h.hoursSincePublish : null,
+        views72h: near72h ? near72h.views : null,
+        hours72h: near72h ? near72h.hoursSincePublish : null,
+      });
+
+      const dateKey = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(target.scheduledAt);
+      const dateLabel = new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+      }).format(target.scheduledAt);
+
+      const bucket = dailyBuckets.get(dateKey) ?? {
+        sortTs: target.scheduledAt.getTime(),
+        dateLabel,
+        youtubeViews: 0,
+        instagramViews: 0,
+        likes: 0,
+        shares: 0,
+        byAccount: {},
+      };
+
+      if (target.platform === 'youtube') {
+        bucket.youtubeViews += primary.views;
+      } else {
+        bucket.instagramViews += primary.views > 0 ? primary.views : primary.reach;
+      }
+      bucket.likes += primary.likes;
+      bucket.shares += primary.shares;
+
+      const prevAcc = bucket.byAccount[target.accountId] ?? {
+        views: 0,
+        reach: 0,
+        likes: 0,
+        shares: 0,
+      };
+      bucket.byAccount[target.accountId] = {
+        views: prevAcc.views + primary.views,
+        reach: prevAcc.reach + primary.reach,
+        likes: prevAcc.likes + primary.likes,
+        shares: prevAcc.shares + primary.shares,
+      };
+
+      dailyBuckets.set(dateKey, bucket);
+    }
+  }
+
+  topPosts.sort((a, b) => b.views - a.views);
+
+  const dailyMetrics: DailyMetricPoint[] = Array.from(dailyBuckets.values())
+    .sort((a, b) => a.sortTs - b.sortTs)
+    .slice(-30)
+    .map((b) => ({
+      dateLabel: b.dateLabel,
+      youtubeViews: b.youtubeViews,
+      instagramViews: b.instagramViews,
+      likes: b.likes,
+      shares: b.shares,
+      byAccount: b.byAccount,
+    }));
+
+  const heatmap = buildBestTimeHeatmap({
+    targets: targetMetricInputs,
+    audienceActivity: rawHeatmap,
+  });
+
+  const recommendedSlots: RecommendedSlotClientSummary[] = accounts.map((acc) => {
+    const scheduledCount = rawPosts.reduce(
+      (sum, p) =>
+        sum +
+        p.targets.filter(
+          (t) =>
+            t.accountId === acc.id &&
+            (t.status === 'scheduled' || t.status === 'published')
+        ).length,
+      0
+    );
+    return computeAccountSlotRecommendation({
+      accountId: acc.id,
+      accountHandle: acc.handle,
+      platform: acc.platform,
+      defaultSlotIst: acc.defaultSlotIst,
+      targets: targetMetricInputs,
+      scheduledCount,
+    });
+  });
 
   return {
     accounts,
@@ -257,5 +430,8 @@ export async function loadAppStateFromDb(): Promise<HydratedState> {
     settings,
     dailyMetrics,
     heatmap,
+    topPosts: topPosts.slice(0, 20),
+    perAccountMetrics: Array.from(accountAgg.values()),
+    recommendedSlots,
   };
 }

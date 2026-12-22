@@ -36,7 +36,15 @@ import {
 } from '@/lib/format';
 
 export default function DashboardPage() {
-  const { accounts, posts, heatmap, importFromKit, retryTarget } = useAppState();
+  const {
+    accounts,
+    posts,
+    heatmap,
+    recommendedSlots,
+    importFromKit,
+    retryTarget,
+  } = useAppState();
+  const topRecommendation = recommendedSlots[0];
 
   const allTargets = posts.flatMap((post) =>
     post.targets.map((target) => ({ post, target }))
@@ -350,17 +358,21 @@ export default function DashboardPage() {
                 <div className="flex items-center gap-2">
                   <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span className="font-display text-sm font-bold">
-                    Suggested next slot: today 19:30
+                    {topRecommendation
+                      ? `Suggested next slot: ${topRecommendation.istLabel} (${topRecommendation.accountHandle})`
+                      : 'Suggested next slot: today 19:30'}
                   </span>
                 </div>
-                <Badge className="bg-white font-mono">IST</Badge>
+                <Badge className="bg-white font-mono">
+                  {topRecommendation?.isExplore ? 'EXPLORE · IST' : 'IST'}
+                </Badge>
               </div>
 
               {heatmap.length > 0 ? (
                 <HeatmapGrid cells={heatmap} compact />
               ) : (
                 <p className="nb-card-sm bg-[#FFF6E5] p-3 text-xs font-medium">
-                  Audience heatmap data populates in Phase 8 from Instagram insights and post metrics.
+                  No metrics synced yet. Publish posts or run a sync in Analytics to populate the 7 × 24 IST heatmap.
                 </p>
               )}
             </CardContent>

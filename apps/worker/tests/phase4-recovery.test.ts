@@ -171,6 +171,7 @@ describe('Phase 4 worker retry backoff & startup recovery', () => {
       alertsEmailAddress: '',
       autopilotEnabled: false,
       autopilotApproveFirst: true,
+      autopilotMaxPerDay: 2,
       missedJobPolicy: 'run_late',
       missedGraceMinutes: 120,
       updatedAt: now,

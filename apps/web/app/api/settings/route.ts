@@ -16,6 +16,7 @@ const settingsSchema = z.object({
   alertsEmailAddress: z.string().optional(),
   autopilotEnabled: z.boolean().optional(),
   autopilotApproveFirst: z.boolean().optional(),
+  autopilotMaxPerDay: z.number().int().min(1).max(20).optional(),
   missedJobPolicy: z.enum(['run_late', 'mark_failed']).optional(),
   missedGraceMinutes: z.number().int().min(1).max(1440).optional(),
 });

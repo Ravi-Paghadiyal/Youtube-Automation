@@ -60,6 +60,7 @@ export interface MediaAsset {
     ytTitle: string;
     ytDescription: string;
     ytTags: string[];
+    ytSyntheticMedia?: boolean;
     igCaption: string;
     igHashtags: string[];
   };
@@ -126,6 +127,61 @@ export interface DailyMetricPoint {
   instagramViews: number;
   likes: number;
   shares: number;
+  byAccount?: Record<string, { views: number; reach: number; likes: number; shares: number }>;
+}
+
+export interface TopPostMetric {
+  postId: string;
+  targetId: string;
+  title: string;
+  platform: Platform;
+  accountId: string;
+  accountHandle: string;
+  scheduledAtUtc: string;
+  permalink?: string;
+  views: number;
+  reach: number;
+  likes: number;
+  comments: number;
+  shares: number;
+  saves: number;
+  views24h: number | null;
+  hours24h: number | null;
+  views72h: number | null;
+  hours72h: number | null;
+}
+
+export interface PerAccountMetric {
+  accountId: string;
+  accountName: string;
+  accountHandle: string;
+  platform: Platform;
+  publishedCount: number;
+  views: number;
+  reach: number;
+  likes: number;
+  comments: number;
+  shares: number;
+  saves: number;
+}
+
+export interface RecommendedSlotClientSummary {
+  accountId: string;
+  accountHandle: string;
+  platform: Platform;
+  hhmm: string;
+  label12: string;
+  utcIso: string;
+  istLabel: string;
+  isExplore: boolean;
+  medianViews: number;
+  slots: Array<{
+    hhmm: string;
+    label12: string;
+    medianViews: number;
+    postCount: number;
+    role: 'locked' | 'explore' | 'candidate';
+  }>;
 }
 
 export interface HeatmapCell {
@@ -147,6 +203,7 @@ export interface AppSettings {
   alertsEmailAddress: string;
   autopilotEnabled: boolean;
   autopilotApproveFirst: boolean;
+  autopilotMaxPerDay: number;
   missedJobPolicy: 'run_late' | 'mark_failed';
   missedGraceMinutes: number;
 }

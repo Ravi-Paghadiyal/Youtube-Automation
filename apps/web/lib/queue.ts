@@ -2,6 +2,7 @@ import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 
 export const PUBLISH_QUEUE_NAME = 'publish';
+export const METRICS_QUEUE_NAME = 'metrics';
 export const PUBLISH_MAX_ATTEMPTS = 3;
 export const PUBLISH_BACKOFF_MS = 5000;
 
@@ -30,20 +31,53 @@ export interface PublishQueueLike {
 const globalForQueue = globalThis as unknown as {
   publishQueue?: Queue;
   publishRedis?: Redis;
+  metricsQueue?: Queue;
 };
 
 export function publishJobId(targetId: string): string {
   return `publish-${targetId}`;
 }
 
+function getRedisConnection(): Redis {
+  if (!globalForQueue.publishRedis) {
+    const redisUrl = process.env.REDIS_URL?.trim() || 'redis://localhost:6379';
+    globalForQueue.publishRedis = new Redis(redisUrl, {
+      maxRetriesPerRequest: null,
+    });
+  }
+  return globalForQueue.publishRedis;
+}
+
 function getPublishQueue(): Queue {
   if (!globalForQueue.publishQueue) {
-    const redisUrl = process.env.REDIS_URL?.trim() || 'redis://localhost:6379';
-    const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
-    globalForQueue.publishRedis = connection;
-    globalForQueue.publishQueue = new Queue(PUBLISH_QUEUE_NAME, { connection });
+    globalForQueue.publishQueue = new Queue(PUBLISH_QUEUE_NAME, {
+      connection: getRedisConnection(),
+    });
   }
   return globalForQueue.publishQueue;
+}
+
+function getMetricsQueue(): Queue {
+  if (!globalForQueue.metricsQueue) {
+    globalForQueue.metricsQueue = new Queue(METRICS_QUEUE_NAME, {
+      connection: getRedisConnection(),
+    });
+  }
+  return globalForQueue.metricsQueue;
+}
+
+export async function enqueueMetricsSync(): Promise<void> {
+  const queue = getMetricsQueue();
+  const jobId = `metrics-manual-${Date.now()}`;
+  await queue.add(
+    'sync-metrics',
+    { triggeredAt: new Date().toISOString() },
+    {
+      jobId,
+      removeOnComplete: true,
+      removeOnFail: 20,
+    }
+  );
 }
 
 export async function schedulePublishTarget(

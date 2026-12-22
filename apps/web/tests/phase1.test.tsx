@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { AppStateProvider } from '@/components/app-state';
 import { AppShell } from '@/components/layout/app-shell';
@@ -85,6 +85,10 @@ describe('Phase 1 helpers & mock invariants', () => {
 });
 
 describe('Dashboard UI', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('renders required Dashboard actions, Accounts health with Testing mode, and Best times slot', () => {
     render(
       <AppStateProvider
@@ -130,7 +134,17 @@ describe('Dashboard UI', () => {
     expect(metricsSection.querySelector('.bg-\\[\\#FF6B6B\\]')).toBeInTheDocument();
     expect(metricsSection.querySelector('.bg-\\[\\#FFD23F\\]')).toBeInTheDocument();
 
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ kitDir: '', renders: [] }),
+      }))
+    );
+
     fireEvent.click(screen.getByRole('button', { name: /Import from kit/i }));
-    expect(screen.getByText(/Phase 6/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('dialog', { name: /Import from origin-paper-kit/i })
+    ).toBeInTheDocument();
   });
 });

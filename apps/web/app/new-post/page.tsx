@@ -58,7 +58,15 @@ function defaultMixConfig(
 function ComposerInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { accounts, media, music, settings, createPost, showNotice } = useAppState();
+  const {
+    accounts,
+    media,
+    music,
+    settings,
+    recommendedSlots,
+    createPost,
+    showNotice,
+  } = useAppState();
   const slotIst = settings.instagramSlotIst || '19:30';
 
   const initialMediaId = searchParams.get('mediaId');
@@ -89,7 +97,9 @@ function ComposerInner() {
   const [ytPrivacy, setYtPrivacy] = React.useState<'private' | 'unlisted' | 'public'>('private');
   const [ytCategoryId, setYtCategoryId] = React.useState('1'); // Film & Animation
   const [ytMadeForKids, setYtMadeForKids] = React.useState(false);
-  const [ytSynthetic, setYtSynthetic] = React.useState(true);
+  const [ytSynthetic, setYtSynthetic] = React.useState(
+    selectedMedia?.suggestedCopy.ytSyntheticMedia ?? true
+  );
 
   const [igCaption, setIgCaption] = React.useState(
     selectedMedia?.suggestedCopy.igCaption ?? ''
@@ -139,6 +149,7 @@ function ComposerInner() {
     setYtTitle(asset.suggestedCopy.ytTitle);
     setYtDescription(asset.suggestedCopy.ytDescription);
     setYtTags(asset.suggestedCopy.ytTags.join(', '));
+    setYtSynthetic(asset.suggestedCopy.ytSyntheticMedia ?? true);
     setIgCaption(asset.suggestedCopy.igCaption);
     setIgHashtags(asset.suggestedCopy.igHashtags.join(' '));
     setYtMix(defaultMixConfig(asset, ytTrack));
@@ -252,11 +263,14 @@ function ComposerInner() {
       return;
     }
 
-    const scheduledAtUtc =
+    const fallbackBestSlot =
+      recommendedSlots.find((s) => selectedAccountIds.includes(s.accountId)) ??
+      recommendedSlots[0];
+    const fallbackUtcIso =
       scheduleMode === 'now'
         ? new Date().toISOString()
         : scheduleMode === 'next_slot'
-          ? istInputToUtcIso(nextSlotIstInput(slotIst))
+          ? fallbackBestSlot?.utcIso ?? istInputToUtcIso(nextSlotIstInput(slotIst))
           : istInputToUtcIso(customIst);
 
     const creditLine =
@@ -272,11 +286,17 @@ function ComposerInner() {
         caption: igCaption,
         hashtags: igHashtags.split(/\s+/).filter(Boolean),
         targets: selectedAccounts.map((acc) => {
+          const accRecommendedUtc =
+            scheduleMode === 'next_slot'
+              ? recommendedSlots.find((s) => s.accountId === acc.id)?.utcIso ??
+                fallbackUtcIso
+              : fallbackUtcIso;
+
           if (acc.platform === 'youtube') {
             return {
               accountId: acc.id,
               platform: 'youtube',
-              scheduledAtUtc,
+              scheduledAtUtc: accRecommendedUtc,
               status: scheduleMode === 'now' ? 'uploading' : 'scheduled',
               publishNow: scheduleMode === 'now',
               audioMode: ytAudioMode,
@@ -304,7 +324,7 @@ function ComposerInner() {
           return {
             accountId: acc.id,
             platform: 'instagram',
-            scheduledAtUtc,
+            scheduledAtUtc: accRecommendedUtc,
             status: scheduleMode === 'now' ? 'uploading' : 'scheduled',
             publishNow: scheduleMode === 'now',
             audioMode: igAudioMode,
@@ -491,27 +511,38 @@ function ComposerInner() {
               </Badge>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                {(
-                  [
-                    ['now', 'Post now'],
-                    ['next_slot', `Next slot ${formatSlot12(slotIst)}`],
-                    ['custom', 'Pick date & time'],
-                  ] as const
-                ).map(([mode, label]) => (
-                  <Button
-                    key={mode}
-                    variant={scheduleMode === mode ? 'primary' : 'secondary'}
-                    size="sm"
-                    onClick={() => setScheduleMode(mode)}
-                  >
-                    {scheduleMode === mode && (
-                      <Check className="h-4 w-4" aria-hidden="true" />
-                    )}
-                    {label}
-                  </Button>
-                ))}
-              </div>
+              {(() => {
+                const activeRec =
+                  recommendedSlots.find((s) =>
+                    selectedAccountIds.includes(s.accountId)
+                  ) ?? recommendedSlots[0];
+                const nextSlotText = activeRec
+                  ? `Next slot ${activeRec.label12}${activeRec.isExplore ? ' (Explore)' : ''}`
+                  : `Next slot ${formatSlot12(slotIst)}`;
+                return (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {(
+                      [
+                        ['now', 'Post now'],
+                        ['next_slot', nextSlotText],
+                        ['custom', 'Pick date & time'],
+                      ] as const
+                    ).map(([mode, label]) => (
+                      <Button
+                        key={mode}
+                        variant={scheduleMode === mode ? 'primary' : 'secondary'}
+                        size="sm"
+                        onClick={() => setScheduleMode(mode)}
+                      >
+                        {scheduleMode === mode && (
+                          <Check className="h-4 w-4" aria-hidden="true" />
+                        )}
+                        {label}
+                      </Button>
+                    ))}
+                  </div>
+                );
+              })()}
 
               {scheduleMode === 'custom' && (
                 <div>
