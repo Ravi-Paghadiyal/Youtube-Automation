@@ -1,0 +1,252 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Platform {
+  youtube
+  instagram
+}
+
+enum AccountHealth {
+  ok
+  expiring
+  reconnect_needed
+}
+
+enum MediaSource {
+  upload
+  kit
+}
+
+enum TargetStatus {
+  draft
+  scheduled
+  uploading
+  processing
+  published
+  failed
+}
+
+enum AudioMode {
+  original
+  mix
+  ig_library
+}
+
+enum LicenseType {
+  own
+  paid_library
+  youtube_standard
+  youtube_cc_by
+  meta_sound_collection
+  ig_library
+}
+
+model User {
+  id           String          @id @default(cuid())
+  email        String          @unique
+  name         String
+  passwordHash String          @map("password_hash")
+  role         String          @default("admin")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+  accounts     SocialAccount[]
+  posts        Post[]
+
+  @@map("users")
+}
+
+model SocialAccount {
+  id                    String             @id @default(cuid())
+  userId                String             @map("user_id")
+  platform              Platform
+  externalId            String             @map("external_id")
+  name                  String
+  handle                String
+  avatarUrl             String?            @map("avatar_url")
+  accessTokenEnc        String             @map("access_token_enc")
+  refreshTokenEnc       String?            @map("refresh_token_enc")
+  tokenType             String             @default("oauth_refresh") @map("token_type")
+  isTestingApp          Boolean            @default(true) @map("is_testing_app")
+  expiresAt             DateTime?          @map("expires_at")
+  refreshTokenExpiresAt DateTime?          @map("refresh_token_expires_at")
+  lastRefreshedAt       DateTime?          @map("last_refreshed_at")
+  lastError             String?            @map("last_error")
+  status                AccountHealth      @default(ok)
+  defaultSlotIst        String             @default("19:30") @map("default_slot_ist")
+  metadataJson          Json?              @map("metadata_json")
+  createdAt             DateTime           @default(now()) @map("created_at")
+  updatedAt             DateTime           @updatedAt @map("updated_at")
+  user                  User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targets               PostTarget[]
+  audienceActivity      AudienceActivity[]
+
+  @@unique([platform, externalId])
+  @@map("social_accounts")
+}
+
+model MediaAsset {
+  id                String      @id @default(cuid())
+  storageKey        String      @unique @map("storage_key")
+  title             String
+  sizeBytes         BigInt      @map("size_bytes")
+  durationSec       Int         @map("duration_sec")
+  width             Int
+  height            Int
+  checksum          String?
+  source            MediaSource
+  kitReelName       String?     @map("kit_reel_name")
+  hookLine          String?     @map("hook_line")
+  suggestedCopyJson Json?       @map("suggested_copy_json")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  posts             Post[]
+
+  @@map("media_assets")
+}
+
+model Post {
+  id          String       @id @default(cuid())
+  title       String
+  caption     String
+  hashtags    String[]
+  mediaId     String       @map("media_id")
+  createdById String       @map("created_by_id")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+  media       MediaAsset   @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+  createdBy   User         @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  targets     PostTarget[]
+
+  @@map("posts")
+}
+
+model PostTarget {
+  id                 String        @id @default(cuid())
+  postId             String        @map("post_id")
+  accountId          String        @map("account_id")
+  platform           Platform
+  optionsJson        Json?         @map("options_json")
+  scheduledAt        DateTime      @map("scheduled_at")
+  status             TargetStatus  @default(draft)
+  currentStep        String?       @map("current_step")
+  platformVideoId    String?       @map("platform_video_id")
+  igContainerId      String?       @map("ig_container_id")
+  igMediaId          String?       @map("ig_media_id")
+  permalink          String?
+  error              String?
+  attempts           Int           @default(0)
+  audioMode          AudioMode     @default(original) @map("audio_mode")
+  musicTrackId       String?       @map("music_track_id")
+  igAudioId          String?       @map("ig_audio_id")
+  audioVolume        Int           @default(100) @map("audio_volume")
+  videoVolume        Int           @default(100) @map("video_volume")
+  renderedVariantKey String?       @map("rendered_variant_key")
+  createdAt          DateTime      @default(now()) @map("created_at")
+  updatedAt          DateTime      @updatedAt @map("updated_at")
+  post               Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  account            SocialAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  musicTrack         MusicTrack?   @relation(fields: [musicTrackId], references: [id], onDelete: SetNull)
+  jobLogs            JobLog[]
+  metrics            Metric[]
+
+  @@map("post_targets")
+}
+
+model MusicTrack {
+  id               String       @id @default(cuid())
+  title            String
+  artist           String
+  fileKey          String       @map("file_key")
+  source           String
+  licenseType      LicenseType  @map("license_type")
+  allowedPlatforms Platform[]   @map("allowed_platforms")
+  attributionText  String?      @map("attribution_text")
+  durationSec      Int          @map("duration_sec")
+  bpm              Int          @default(90)
+  notes            String?
+  createdAt        DateTime     @default(now()) @map("created_at")
+  targets          PostTarget[]
+
+  @@map("music_tracks")
+}
+
+model JobLog {
+  id          String     @id @default(cuid())
+  targetId    String     @map("target_id")
+  action      String
+  status      String
+  message     String
+  detailsJson Json?      @map("details_json")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  target      PostTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@map("job_logs")
+}
+
+model QuotaUsage {
+  id                  String   @id @default(cuid())
+  dateKey             String   @map("date_key")
+  platform            Platform
+  projectOrAccountKey String   @map("project_or_account_key")
+  unitsUsed           Int      @default(0) @map("units_used")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@unique([dateKey, platform, projectOrAccountKey])
+  @@map("quota_usage")
+}
+
+model Metric {
+  id                String     @id @default(cuid())
+  targetId          String     @map("target_id")
+  hoursSincePublish Int        @map("hours_since_publish")
+  views             Int        @default(0)
+  reach             Int        @default(0)
+  likes             Int        @default(0)
+  comments          Int        @default(0)
+  shares            Int        @default(0)
+  saves             Int        @default(0)
+  watchTimeSec      Int        @default(0) @map("watch_time_sec")
+  capturedAt        DateTime   @default(now()) @map("captured_at")
+  target            PostTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([targetId, hoursSincePublish])
+  @@map("metrics")
+}
+
+model AudienceActivity {
+  id        String        @id @default(cuid())
+  accountId String        @map("account_id")
+  weekday   Int
+  hourIst   Int           @map("hour_ist")
+  value     Int
+  updatedAt DateTime      @updatedAt @map("updated_at")
+  account   SocialAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, weekday, hourIst])
+  @@map("audience_activity")
+}
+
+model AppSetting {
+  id                    String   @id @default("default")
+  timezone              String   @default("Asia/Kolkata")
+  kitDir                String   @default("") @map("kit_dir")
+  defaultYtPrivacy      String   @default("private") @map("default_yt_privacy")
+  youtubeSlotIst        String   @default("18:00") @map("youtube_slot_ist")
+  instagramSlotIst      String   @default("19:30") @map("instagram_slot_ist")
+  weekendSlotIst        String   @default("20:30") @map("weekend_slot_ist")
+  alertsTelegramEnabled Boolean  @default(false) @map("alerts_telegram_enabled")
+  alertsTelegramHandle  String   @default("") @map("alerts_telegram_handle")
+  alertsEmailEnabled    Boolean  @default(false) @map("alerts_email_enabled")
+  alertsEmailAddress    String   @default("") @map("alerts_email_address")
+  autopilotEnabled      Boolean  @default(false) @map("autopilot_enabled")
+  autopilotApproveFirst Boolean  @default(true) @map("autopilot_approve_first")
+  missedJobPolicy       String   @default("run_late") @map("missed_job_policy")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@map("app_settings")
+}

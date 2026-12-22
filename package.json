@@ -2,10 +2,23 @@
   "name": "autopost",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
+    "dev": "npm --workspace=@autopost/web run dev",
+    "dev:worker": "npm --workspace=@autopost/worker run dev",
+    "build": "npm --workspace=@autopost/db run build && npm --workspace=@autopost/worker run build && npm --workspace=@autopost/web run build",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "tsc --noEmit && npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "db:generate": "npm --workspace=@autopost/db run generate",
+    "db:migrate": "npm --workspace=@autopost/db run migrate:dev",
+    "db:push": "npm --workspace=@autopost/db run push",
+    "db:seed": "npm --workspace=@autopost/db run seed",
     "spike:youtube": "tsx scripts/spike/youtube-upload.ts",
-    "spike:instagram": "tsx scripts/spike/instagram-reel.ts",
-    "typecheck": "tsc --noEmit"
+    "spike:instagram": "tsx scripts/spike/instagram-reel.ts"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
