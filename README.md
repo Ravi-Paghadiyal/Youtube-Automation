@@ -21,4 +21,21 @@ Docker Compose · GitHub Actions · YouTube Data API v3 · Instagram Graph API
 - [ ] Phase 8: Analytics + best-time engine
 
 ## Setup
-Filled in during Phase 1 (install, `.env`, running locally).
+1. Install Node.js 22+ and run `npm install` at the repository root.
+2. Start the Phase 1 UI (uses sample data in `apps/web/mock/`):
+   ```powershell
+   npm run dev
+   ```
+   Open [http://localhost:3000](http://localhost:3000).
+3. Run checks:
+   ```powershell
+   npm run lint
+   npm run typecheck
+   npm test
+   npm run build
+   ```
+4. Phase 0 spike scripts (optional, requires `.env` copied from `.env.example`):
+   ```powershell
+   npx tsx "scripts/spike/youtube-upload.ts" --file "C:\path\to\reel.mp4"
+   npx tsx "scripts/spike/instagram-reel.ts" --file "C:\path\to\reel.mp4"
+   ```
