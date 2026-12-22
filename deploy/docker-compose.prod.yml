@@ -1,0 +1,102 @@
+# Production stack for one Linux server (e.g. a DigitalOcean droplet).
+# Run from the repo root:
+#   docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env.production up -d --build
+# Only Caddy is reachable from the internet (ports 80/443); Postgres and Redis stay private.
+
+name: autopost
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: autopost
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env.production}
+      POSTGRES_DB: autopost
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U autopost -d autopost']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile.web
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      DATABASE_URL: postgresql://autopost:${POSTGRES_PASSWORD}@postgres:5432/autopost?schema=public
+      REDIS_URL: redis://redis:6379
+      STORAGE_DRIVER: local
+      LOCAL_UPLOAD_DIR: /data/uploads
+      AUTH_URL: https://${DOMAIN}
+      AUTH_TRUST_HOST: 'true'
+      YT_REDIRECT_URI: https://${DOMAIN}/api/oauth/youtube/callback
+      META_REDIRECT_URI: https://${DOMAIN}/api/oauth/instagram/callback
+    volumes:
+      - media:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ..
+      dockerfile: Dockerfile.worker
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      DATABASE_URL: postgresql://autopost:${POSTGRES_PASSWORD}@postgres:5432/autopost?schema=public
+      REDIS_URL: redis://redis:6379
+      STORAGE_DRIVER: local
+      LOCAL_UPLOAD_DIR: /data/uploads
+      YT_REDIRECT_URI: https://${DOMAIN}/api/oauth/youtube/callback
+      META_REDIRECT_URI: https://${DOMAIN}/api/oauth/instagram/callback
+    volumes:
+      - media:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      web:
+        condition: service_started
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+
+volumes:
+  postgres_data:
+  redis_data:
+  media:
+  caddy_data:
+  caddy_config:

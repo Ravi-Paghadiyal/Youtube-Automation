@@ -1,0 +1,16 @@
+# Caddy gets and renews the HTTPS certificate for $DOMAIN automatically (Let's Encrypt).
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Video uploads can be large (the app allows up to 512 MB).
+	request_body {
+		max_size 600MB
+	}
+
+	reverse_proxy web:3000 {
+		transport http {
+			read_timeout 10m
+			write_timeout 10m
+		}
+	}
+}

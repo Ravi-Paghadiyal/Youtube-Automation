@@ -81,7 +81,7 @@ audio settings and platform IDs) · `MusicTrack` · `JobLog` · `QuotaUsage` · 
 | Storage | Local disk or Cloudflare R2 (AWS SDK v3) |
 | APIs | YouTube Data API v3 (googleapis), Instagram Graph API (Facebook Login) |
 | Quality | Vitest + Testing Library (40 tests), ESLint, `tsc --noEmit`, GitHub Actions CI |
-| Deploy | Docker (`Dockerfile.web`, `Dockerfile.worker`), Railway |
+| Deploy | Docker Compose + Caddy on a Linux server (or Railway + Cloudflare R2) |
 
 ---
 
@@ -138,7 +138,12 @@ CI runs the same checks on every push to `main` and `phase-*` branches.
 
 ---
 
-## Deploy (Railway + Cloudflare R2)
+## Deploy
+
+**One server with Docker (recommended):** [deploy/DEPLOY.md](deploy/DEPLOY.md) runs PostgreSQL, Redis, web, worker
+and Caddy (automatic HTTPS) on any Ubuntu server, e.g. Oracle Cloud Always Free.
+
+### Alternative: Railway + Cloudflare R2
 
 1. **Railway project** with four services: PostgreSQL, Redis, `web` (`Dockerfile.web`, health check
    `/api/health`) and `worker` (`Dockerfile.worker`, which includes ffmpeg). The web container runs
