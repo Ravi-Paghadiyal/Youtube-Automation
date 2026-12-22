@@ -28,6 +28,15 @@ describe('Phase 8 best-time engine & snapshot comparisons', () => {
     expect(latest?.hoursSincePublish).toBe(69);
   });
 
+  it('does not report a fresh snapshot as the 24h or 72h result', () => {
+    const { latest, near24h, near72h } = pickComparisonSnapshots([
+      { hoursSincePublish: 1, views: 2, reach: 0, likes: 1, comments: 0, shares: 0, saves: 0 },
+    ]);
+    expect(latest?.views).toBe(2);
+    expect(near24h).toBeNull();
+    expect(near72h).toBeNull();
+  });
+
   it('builds heatmap purely from own post metrics when online_followers is empty (<100 followers)', () => {
     const targets: TargetMetricInput[] = [
       {

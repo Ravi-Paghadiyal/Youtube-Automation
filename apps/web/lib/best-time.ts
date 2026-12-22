@@ -79,23 +79,31 @@ export function pickComparisonSnapshots(metrics: MetricSnapshotLike[]): {
     return { latest: null, near24h: null, near72h: null };
   }
 
+  // A snapshot only counts as "~24h" / "~72h" when it was taken reasonably close to that age;
+  // a 1-hour-old snapshot must not be shown as the 24h or 72h result.
+  const WINDOW_24H: [number, number] = [12, 48];
+  const WINDOW_72H: [number, number] = [48, 120];
+  const inWindow = (h: number, [lo, hi]: [number, number]) => h >= lo && h <= hi;
+
   let latest = metrics[0];
-  let near24h = metrics[0];
-  let near72h = metrics[0];
+  let near24h: MetricSnapshotLike | null = null;
+  let near72h: MetricSnapshotLike | null = null;
 
   for (const m of metrics) {
     if (m.hoursSincePublish > latest.hoursSincePublish) {
       latest = m;
     }
     if (
-      Math.abs(m.hoursSincePublish - 24) <
-      Math.abs(near24h.hoursSincePublish - 24)
+      inWindow(m.hoursSincePublish, WINDOW_24H) &&
+      (!near24h ||
+        Math.abs(m.hoursSincePublish - 24) < Math.abs(near24h.hoursSincePublish - 24))
     ) {
       near24h = m;
     }
     if (
-      Math.abs(m.hoursSincePublish - 72) <
-      Math.abs(near72h.hoursSincePublish - 72)
+      inWindow(m.hoursSincePublish, WINDOW_72H) &&
+      (!near72h ||
+        Math.abs(m.hoursSincePublish - 72) < Math.abs(near72h.hoursSincePublish - 72))
     ) {
       near72h = m;
     }

@@ -26,7 +26,7 @@ export function HeatmapGrid({
         <div className="grid grid-cols-[44px_repeat(9,minmax(0,1fr))] gap-1.5 text-center font-mono text-[11px] font-bold">
           <div className="text-left">Day</div>
           {HEATMAP_HOURS_IST.map((hour) => (
-            <div key={hour}>{String(hour).padStart(2, '0')}h</div>
+            <div key={hour}>{hour % 12 === 0 ? 12 : hour % 12} {hour < 12 ? 'AM' : 'PM'}</div>
           ))}
         </div>
 
