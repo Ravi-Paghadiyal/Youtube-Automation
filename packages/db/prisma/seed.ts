@@ -105,7 +105,9 @@ async function main() {
     },
   ];
 
-  for (const track of baselineTracks) {
+  // The sample catalog points at files that only exist in development; keep it out of production.
+  const sampleTracks = process.env.NODE_ENV === 'production' ? [] : baselineTracks;
+  for (const track of sampleTracks) {
     await prisma.musicTrack.upsert({
       where: { id: track.id },
       update: {},

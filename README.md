@@ -143,7 +143,13 @@ CI runs the same checks on every push to `main` and `phase-*` branches.
 **One server with Docker (recommended):** [deploy/DEPLOY.md](deploy/DEPLOY.md) runs PostgreSQL, Redis, web, worker
 and Caddy (automatic HTTPS) on any Ubuntu server, e.g. Oracle Cloud Always Free.
 
-### Alternative: Railway + Cloudflare R2
+### Railway (one service, no Cloudflare needed)
+`railway.json` + `Dockerfile.railway` run the web dashboard and the worker in one container with a Railway
+volume at `/data/uploads`. Add Railway **PostgreSQL** and **Redis**, set the variables from
+`deploy/.env.production.example` (with `DATABASE_URL`/`REDIS_URL` referenced from those services and
+`AUTH_URL=https://<railway-domain>`, `AUTH_TRUST_HOST=true`), and deploy from GitHub.
+
+### Alternative: Railway with separate web/worker + Cloudflare R2
 
 1. **Railway project** with four services: PostgreSQL, Redis, `web` (`Dockerfile.web`, health check
    `/api/health`) and `worker` (`Dockerfile.worker`, which includes ffmpeg). The web container runs
